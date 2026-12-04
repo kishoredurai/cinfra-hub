@@ -1,0 +1,10 @@
+# Beszel hub. Needs core (Traefik, cert-manager, issuer). Deployed by
+# Argo CD: Application "beszel", defined in argocd/app-of-apps/tools/beszel.yaml.
+#
+# The secret "beszel-secrets" (first admin login) is NOT built here: it's
+# created once by hand from secrets.env (gitignored). See README.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - beszel.yaml

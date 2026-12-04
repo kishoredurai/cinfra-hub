@@ -1,0 +1,12 @@
+# Every app file in the "tools" layer (each = AppProject + namespace
+# Application + Application). Lets the whole layer be built/checked at once:
+#   kubectl kustomize argocd/app-of-apps/tools
+#
+# This IS what Argo CD deploys: the "tools" ApplicationSet (../base/tools.yaml)
+# creates Application "tools" from this folder, built from this kustomization.
+# A file only gets deployed if it is listed below.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - beszel.yaml # Beszel monitoring hub

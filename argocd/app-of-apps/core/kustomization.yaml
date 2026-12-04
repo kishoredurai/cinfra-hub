@@ -1,0 +1,14 @@
+# Every app file in the "core" layer (each = AppProject + namespace
+# Application + Application). Lets the whole layer be built/checked at once:
+#   kubectl kustomize argocd/app-of-apps/core
+#
+# This IS what Argo CD deploys: the "core" ApplicationSet (../base/core.yaml)
+# creates Application "core" from this folder, built from this kustomization.
+# A file only gets deployed if it is listed below.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - argocd.yaml         # Argo CD itself
+  - cert-manager.yaml   # cert-manager + Let's Encrypt cluster-issuer
+  - sealed-secrets.yaml # Sealed Secrets controller

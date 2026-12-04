@@ -1,0 +1,112 @@
+# Beszel hub: dashboard + alerts for every server running a Beszel agent.
+# Reachable at https://monitor.kshlab.xyz. Agents connect OUT to it over
+# WebSocket (wss://monitor.kshlab.xyz), so monitored servers need no
+# inbound ports. Agent installer: ../../../config/servers/beszel-agent/.
+#
+# The admin user is created on first start from USER_EMAIL / USER_PASSWORD
+# in "beszel-secrets" (created once by hand from secrets.env, gitignored), so the
+# empty hub can't be claimed by whoever opens it first.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: beszel
+  namespace: beszel
+spec:
+  replicas: 1 # embedded SQLite (PocketBase): one writer
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: beszel
+  template:
+    metadata:
+      labels:
+        app: beszel
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: beszel
+          image: henrygd/beszel:0.21.2
+          ports:
+            - name: http
+              containerPort: 8090
+          env:
+            - name: APP_URL
+              value: https://monitor.kshlab.xyz
+          envFrom:
+            - secretRef:
+                name: beszel-secrets # USER_EMAIL, USER_PASSWORD (first start only)
+          volumeMounts:
+            - name: data
+              mountPath: /beszel_data
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 30
+            failureThreshold: 4
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 512Mi
+      volumes:
+        - name: data
+          hostPath:
+            path: /srv/beszel/data # metrics history, users, settings, hub SSH key
+            type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: beszel
+  namespace: beszel
+spec:
+  selector:
+    app: beszel
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+  namespace: beszel
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: beszel
+  namespace: beszel
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    traefik.ingress.kubernetes.io/router.middlewares: beszel-redirect-https@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - monitor.kshlab.xyz
+      secretName: beszel-tls
+  rules:
+    - host: monitor.kshlab.xyz
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: beszel
+                port:
+                  name: http

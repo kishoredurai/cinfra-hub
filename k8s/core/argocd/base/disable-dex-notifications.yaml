@@ -1,0 +1,15 @@
+# Dex (SSO) and the notifications controller aren't used yet: scale to 0
+# instead of deleting, so turning them on later is a one-line change.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argocd-dex-server
+spec:
+  replicas: 0
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argocd-notifications-controller
+spec:
+  replicas: 0

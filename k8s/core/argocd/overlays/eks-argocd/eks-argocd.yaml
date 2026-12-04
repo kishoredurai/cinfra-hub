@@ -1,0 +1,35 @@
+# EKS: Argo CD UI through an internet-facing ALB created by the AWS Load
+# Balancer Controller. TLS ends at the ALB with an ACM certificate;
+# argocd-server serves plain HTTP behind it (server.insecure in the base).
+#
+# CHANGE-ME:
+#   - host: the DNS name you'll point (CNAME) at the ALB's address
+#   - certificate-arn: an ACM certificate for that name, same region
+#   - inbound-cidrs: who may reach the UI (your IPs; 0.0.0.0/0 = everyone)
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: argocd
+  namespace: argocd
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:us-east-1:111111111111:certificate/CHANGE-ME
+    alb.ingress.kubernetes.io/inbound-cidrs: 103.184.107.82/32 # CHANGE-ME (your web egress IP)
+    alb.ingress.kubernetes.io/backend-protocol: HTTP
+    alb.ingress.kubernetes.io/healthcheck-path: /healthz
+spec:
+  ingressClassName: alb
+  rules:
+    - host: argocd-eks.kshlab.xyz # CHANGE-ME
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: argocd-server
+                port:
+                  name: http

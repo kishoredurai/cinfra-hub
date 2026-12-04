@@ -1,0 +1,127 @@
+# OpenTodo on k3s, reachable only at https://todo.kshlab.xyz (any other
+# host, including the bare IP, gets Traefik's 404).
+#
+# Secrets are NOT in this folder: "opentodo-secrets" is created once by hand
+# from secrets.env (gitignored; see README "Secrets").
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: opentodo-config
+  namespace: opentodo
+data:
+  OPENTODO_BASE_URL: https://todo.kshlab.xyz
+  # Built-in backups: a consistent, encrypted archive in /data/backups every
+  # day at 02:00 (UTC), keeping 7. These only seed the settings on first
+  # start; afterwards Settings → Server → Backups wins.
+  OPENTODO_BACKUP_DESTINATION: local
+  OPENTODO_BACKUP_SCHEDULE: daily
+  OPENTODO_BACKUP_TIME: "02:00"
+  OPENTODO_BACKUP_KEEP: "7"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opentodo
+  namespace: opentodo
+spec:
+  replicas: 1 # SQLite: exactly one writer
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: opentodo
+  template:
+    metadata:
+      labels:
+        app: opentodo
+    spec:
+      # Kubernetes would inject OPENTODO_PORT=tcp://... (from the Service
+      # named "opentodo"), which OpenTodo reads as its own setting and exits.
+      enableServiceLinks: false
+      securityContext:
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+      containers:
+        - name: opentodo
+          image: ghcr.io/opentodoapp/opentodo:stable
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: opentodo-config
+            - secretRef:
+                name: opentodo-secrets
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          readinessProbe:
+            exec:
+              command: ["/opentodo", "healthcheck"]
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: ["/opentodo", "healthcheck"]
+            periodSeconds: 30
+            failureThreshold: 4
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 512Mi
+      volumes:
+        - name: data
+          hostPath:
+            path: /srv/opentodo/data # on the VM's boot disk (survives VM deletion)
+            type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: opentodo
+  namespace: opentodo
+spec:
+  selector:
+    app: opentodo
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+  namespace: opentodo
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: opentodo
+  namespace: opentodo
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    traefik.ingress.kubernetes.io/router.middlewares: opentodo-redirect-https@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - todo.kshlab.xyz
+      secretName: opentodo-tls
+  rules:
+    - host: todo.kshlab.xyz
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: opentodo
+                port:
+                  name: http

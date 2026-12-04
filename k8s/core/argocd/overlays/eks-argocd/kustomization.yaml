@@ -1,0 +1,22 @@
+# Argo CD on EKS: base + an ALB ingress (AWS Load Balancer Controller, which
+# modules/aws/eks installs) with an ACM certificate.
+#   kubectl apply --server-side --force-conflicts -k .
+# (server-side: Argo CD's CRDs are too large for client-side apply)
+#
+# Before using: fill in the CHANGE-ME values in eks-argocd.yaml and the URL
+# below. Not yet applied to a real EKS cluster.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+  - eks-argocd.yaml
+
+patches:
+  - target:
+      kind: ConfigMap
+      name: argocd-cm
+    patch: |-
+      - op: add
+        path: /data/url
+        value: https://argocd-eks.kshlab.xyz # CHANGE-ME

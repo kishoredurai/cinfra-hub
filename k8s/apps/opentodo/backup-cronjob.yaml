@@ -1,0 +1,52 @@
+# Copies OpenTodo's built-in backup archives (/data/backups, written daily
+# at 02:00 UTC) to GCS at 02:30 UTC. Authenticates as the VM's service
+# account via the metadata server — no keys. That account may add/read
+# objects but not delete them; the bucket deletes objects after 30 days.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: opentodo-backup-to-gcs
+  namespace: opentodo
+spec:
+  schedule: "30 2 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: OnFailure
+          securityContext:
+            runAsUser: 65532
+            runAsGroup: 65532
+          containers:
+            - name: upload
+              image: gcr.io/google.com/cloudsdktool/google-cloud-cli:alpine
+              env:
+                - name: BUCKET
+                  value: gemini-poc-468205-gemini-backup
+                - name: HOME
+                  value: /tmp
+                - name: CLOUDSDK_CONFIG
+                  value: /tmp/gcloud
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  set -- /backups/opentodo-*.tar*
+                  if [ ! -e "$1" ]; then echo "no archives yet"; exit 0; fi
+                  # --no-clobber: existing objects are skipped (the SA can't overwrite anyway).
+                  gcloud storage cp --no-clobber "$@" "gs://$BUCKET/opentodo/"
+                  gcloud storage ls "gs://$BUCKET/opentodo/" | tail -n 5
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+                  readOnly: true
+          volumes:
+            - name: backups
+              hostPath:
+                path: /srv/opentodo/data/backups
+                type: DirectoryOrCreate

@@ -1,0 +1,76 @@
+# OpenTodo (apps). Part of Application "apps" (built from apps/kustomization.yaml) by the
+# "apps" ApplicationSet (../base/apps.yaml):
+#   1. AppProject  opentodo            (wave -2)  only namespace "opentodo"; cluster-scoped: Namespace only
+#   2. Application opentodo-namespace  (wave -1)  chart k8s/charts/argocd-onboarding
+#   3. Application opentodo            (wave  0)  k8s/apps/opentodo
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: opentodo
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  description: OpenTodo (apps).
+  sourceRepos:
+    - https://github.com/kishoredurai/cinfra-hub.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: opentodo
+  clusterResourceWhitelist: # its own Namespace only (created by opentodo-namespace)
+    - group: ""
+      kind: Namespace
+---
+# 2. Namespace "opentodo" from the argocd-onboarding chart (k8s/charts/
+#    argocd-onboarding), before the app. prune off and protect: true —
+#    a namespace is never deleted by Argo CD.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: opentodo-namespace
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  project: opentodo
+  source:
+    repoURL: https://github.com/kishoredurai/cinfra-hub.git
+    targetRevision: main
+    path: k8s/charts/argocd-onboarding
+    helm:
+      releaseName: opentodo-namespace
+      valuesObject:
+        namespaces:
+          - name: opentodo
+            layer: apps
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+---
+# 3. opentodo from k8s/apps/opentodo.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: opentodo
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: opentodo
+  source:
+    repoURL: https://github.com/kishoredurai/cinfra-hub.git
+    targetRevision: main
+    path: k8s/apps/opentodo
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: opentodo
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 5
+      backoff: { duration: 15s, factor: 2, maxDuration: 3m }

@@ -1,0 +1,76 @@
+# Beszel monitoring hub (tools). Part of Application "tools" (built from tools/kustomization.yaml) by the
+# "tools" ApplicationSet (../base/tools.yaml):
+#   1. AppProject  beszel            (wave -2)  only namespace "beszel"; cluster-scoped: Namespace only
+#   2. Application beszel-namespace  (wave -1)  chart k8s/charts/argocd-onboarding
+#   3. Application beszel            (wave  0)  k8s/tools/beszel
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: beszel
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  description: Beszel monitoring hub (tools).
+  sourceRepos:
+    - https://github.com/kishoredurai/cinfra-hub.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: beszel
+  clusterResourceWhitelist: # its own Namespace only (created by beszel-namespace)
+    - group: ""
+      kind: Namespace
+---
+# 2. Namespace "beszel" from the argocd-onboarding chart (k8s/charts/
+#    argocd-onboarding), before the app. prune off and protect: true —
+#    a namespace is never deleted by Argo CD.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: beszel-namespace
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  project: beszel
+  source:
+    repoURL: https://github.com/kishoredurai/cinfra-hub.git
+    targetRevision: main
+    path: k8s/charts/argocd-onboarding
+    helm:
+      releaseName: beszel-namespace
+      valuesObject:
+        namespaces:
+          - name: beszel
+            layer: tools
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+---
+# 3. beszel from k8s/tools/beszel.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: beszel
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: beszel
+  source:
+    repoURL: https://github.com/kishoredurai/cinfra-hub.git
+    targetRevision: main
+    path: k8s/tools/beszel
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: beszel
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 5
+      backoff: { duration: 15s, factor: 2, maxDuration: 3m }

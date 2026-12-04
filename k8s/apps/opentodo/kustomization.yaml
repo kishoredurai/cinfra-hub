@@ -1,0 +1,13 @@
+# OpenTodo app. Needs core (Traefik, cert-manager, the "letsencrypt"
+# ClusterIssuer). Deployed by Argo CD: Application "opentodo", defined in
+# argocd/app-of-apps/apps/opentodo.yaml.
+#
+# The secret "opentodo-secrets" is NOT built here: it's created once by hand
+# from secrets.env (gitignored), so this folder works from Git with no
+# secret material in it. See README "Secrets".
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - opentodo.yaml
+  - backup-cronjob.yaml

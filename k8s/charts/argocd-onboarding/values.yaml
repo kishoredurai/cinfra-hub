@@ -1,0 +1,22 @@
+# argocd-onboarding values. Every <app>-namespace Application in
+# argocd/app-of-apps/<layer>/<app>.yaml sets these with helm.valuesObject.
+
+# Namespaces to create (usually one per app). Each entry:
+#   name:        required, a DNS-1123 label (e.g. opentodo)
+#   layer:       optional, core | tools | apps (becomes label cinfra-hub/layer)
+#   labels:      optional, extra labels
+#   annotations: optional, extra annotations
+namespaces: []
+#  - name: opentodo
+#    layer: apps
+#    labels: {}
+#    annotations: {}
+
+# Labels added to every namespace (merged under each entry's own labels).
+commonLabels:
+  cinfra-hub/managed-by: argocd-onboarding
+
+# Protect every namespace from Argo CD: never pruned, never deleted, even if
+# its entry or the whole Application is removed. Namespaces hold data and
+# secrets; switch off only for throwaway namespaces.
+protect: true

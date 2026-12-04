@@ -1,0 +1,114 @@
+# cert-manager + the Let's Encrypt ClusterIssuer (core). Generated into
+# Application "core" (built from core/kustomization.yaml) by the "core" ApplicationSet:
+#   1. AppProject  cert-manager            (wave -2)
+#   2. Application cert-manager-namespace  (wave -1)  chart k8s/charts/argocd-onboarding
+#   3. Application cert-manager            (wave  0)  Helm jetstack/cert-manager v1.21.3
+#   4. Application cluster-issuer          (wave  1)  k8s/core/cluster-issuer
+# The issuer waits for cert-manager to be Healthy (its CRDs must exist).
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: cert-manager
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  description: cert-manager and the Let's Encrypt ClusterIssuer
+  sourceRepos:
+    - https://github.com/kishoredurai/cinfra-hub.git
+    - https://charts.jetstack.io
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: cert-manager
+    - server: https://kubernetes.default.svc
+      namespace: kube-system # cert-manager's leader-election Role lives there
+  clusterResourceWhitelist: # Namespace, CRDs, webhooks, ClusterRoles, ClusterIssuer
+    - group: "*"
+      kind: "*"
+---
+# 2. Namespace "cert-manager" from the argocd-onboarding chart (k8s/charts/
+#    argocd-onboarding), before the app. prune off and protect: true —
+#    a namespace is never deleted by Argo CD.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager-namespace
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  project: cert-manager
+  source:
+    repoURL: https://github.com/kishoredurai/cinfra-hub.git
+    targetRevision: main
+    path: k8s/charts/argocd-onboarding
+    helm:
+      releaseName: cert-manager-namespace
+      valuesObject:
+        namespaces:
+          - name: cert-manager
+            layer: core
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+---
+# 3. cert-manager (Helm). crds.keep: deleting this app never deletes the CRDs
+#    (and with them every Certificate).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: cert-manager
+  source:
+    repoURL: https://charts.jetstack.io
+    chart: cert-manager
+    targetRevision: v1.21.3
+    helm:
+      releaseName: cert-manager
+      valuesObject:
+        crds:
+          enabled: true
+          keep: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cert-manager
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+---
+# 4. Let's Encrypt ClusterIssuer "letsencrypt" (used by every Ingress).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cluster-issuer
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: cert-manager
+  source:
+    repoURL: https://github.com/kishoredurai/cinfra-hub.git
+    targetRevision: main
+    path: k8s/core/cluster-issuer
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cert-manager
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - SkipDryRunOnMissingResource=true
+    retry:
+      limit: 10
+      backoff: { duration: 15s, factor: 2, maxDuration: 5m }

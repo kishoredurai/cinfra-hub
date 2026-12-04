@@ -1,0 +1,10 @@
+# The app of apps: three ApplicationSets, one per layer. Each reads its
+# folder (core/, tools/, apps/) and creates one Application per file.
+# Waves: core (-1) before tools (1) before apps (2).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - core.yaml  # → core/*.yaml   argocd, cert-manager (+ issuer), sealed-secrets
+  - tools.yaml # → tools/*.yaml  beszel (later grafana, vault, karpenter, ...)
+  - apps.yaml  # → apps/*.yaml   opentodo

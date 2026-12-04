@@ -1,0 +1,29 @@
+# Root: the ONLY Argo CD object applied by hand (config/k3s/install.sh
+# does it). It points at ./app-of-apps/base, which holds three ApplicationSets
+# (core, tools, apps). Each turns every file in its folder into an
+# Application, and each file holds one app's AppProject + namespace
+# Application + Application(s):
+#
+#   root ─▶ app-of-apps/base ─▶ ApplicationSet core  ─▶ core/argocd.yaml, core/cert-manager.yaml, ...
+#                            ├▶ ApplicationSet tools ─▶ tools/beszel.yaml, ...
+#                            └▶ ApplicationSet apps  ─▶ apps/opentodo.yaml, ...
+#
+#   kubectl apply -f argocd/root.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/kishoredurai/cinfra-hub.git
+    targetRevision: main
+    path: argocd/app-of-apps/base
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

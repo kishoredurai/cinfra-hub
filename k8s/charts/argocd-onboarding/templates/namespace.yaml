@@ -1,0 +1,36 @@
+{{- /*
+One Namespace per entry in .Values.namespaces. Labels: chart labels +
+commonLabels + cinfra-hub/layer + the entry's own labels (later wins).
+With .Values.protect, Argo CD never prunes or deletes the namespace.
+*/ -}}
+{{- $root := . -}}
+{{- if not .Values.namespaces }}
+{{- fail "argocd-onboarding: set at least one entry in .Values.namespaces" }}
+{{- end }}
+{{- range $i, $ns := .Values.namespaces }}
+{{- $labels := dict }}
+{{- $_ := merge $labels (default dict $ns.labels) }}
+{{- with $ns.layer }}{{ $_ := set $labels "cinfra-hub/layer" . }}{{ end }}
+{{- $_ := merge $labels (default dict $root.Values.commonLabels) }}
+{{- $annotations := dict }}
+{{- $_ := merge $annotations (default dict $ns.annotations) }}
+{{- if $root.Values.protect }}
+{{- $_ := set $annotations "argocd.argoproj.io/sync-options" "Prune=false,Delete=false" }}
+{{- end }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ required (printf "namespaces[%d].name is required" $i) $ns.name }}
+  labels:
+    {{- include "argocd-onboarding.labels" $root | nindent 4 }}
+    {{- range $k, $v := $labels }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  {{- with $annotations }}
+  annotations:
+    {{- range $k, $v := . }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  {{- end }}
+{{- end }}

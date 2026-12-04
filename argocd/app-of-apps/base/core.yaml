@@ -1,0 +1,51 @@
+# ApplicationSet "core": what the cluster needs to work (Argo CD, cert-manager + issuer, Sealed Secrets).
+#
+# Generates ONE Application, "core", for the folder argocd/app-of-apps/core/.
+# Argo CD builds that folder's kustomization.yaml, so the kustomization is
+# the single list of what's in this layer: each listed file holds one app's
+# AppProject, namespace Application and Application(s). Sync waves apply
+# across the whole layer: every AppProject (-2), then every namespace (-1),
+# then the apps (0, then 1 …).
+#
+# Add to this layer: create <name>.yaml in ../core/ (copy an existing one),
+# list it in ../core/kustomization.yaml, and push. No change to this file.
+#
+# Project "default": this Application only creates Argo CD objects
+# (AppProjects, Applications) in argocd; the workloads run under each
+# app's own, restricted AppProject. preserveResourcesOnDeletion: deleting
+# the ApplicationSet leaves everything running.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: core
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: https://github.com/kishoredurai/cinfra-hub.git
+        revision: main
+        directories:
+          - path: argocd/app-of-apps/core
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  template:
+    metadata:
+      name: "{{ .path.basename }}"
+      namespace: argocd
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/kishoredurai/cinfra-hub.git
+        targetRevision: main
+        path: "{{ .path.path }}" # kustomize: ../core/kustomization.yaml
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: argocd
+      syncPolicy:
+        automated:
+          prune: true # an app removed from the kustomization loses its Argo CD objects; its workload stays (no finalizers)
+          selfHeal: true

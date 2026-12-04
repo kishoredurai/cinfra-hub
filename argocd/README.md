@@ -1,0 +1,138 @@
+# Argo CD: what gets deployed where
+
+**Setting it up?** Follow [SETUP.md](SETUP.md). This page explains the structure.
+
+```
+root  (argocd/root.yaml, the only thing applied by hand)
+ └─▶ app-of-apps/base/              kustomization: 3 ApplicationSets
+      ├─▶ ApplicationSet core  (wave -1) ─▶ Application core  ─▶ core/kustomization.yaml
+      │        argocd.yaml · cert-manager.yaml · sealed-secrets.yaml
+      ├─▶ ApplicationSet tools (wave  1) ─▶ Application tools ─▶ tools/kustomization.yaml
+      │        beszel.yaml
+      └─▶ ApplicationSet apps  (wave  2) ─▶ Application apps  ─▶ apps/kustomization.yaml
+               opentodo.yaml
+   each file ─▶ AppProject <name> + Application <name>-namespace + Application <name>
+```
+
+```
+argocd/
+├── root.yaml                # → path argocd/app-of-apps/base
+├── README.md
+└── app-of-apps/
+    ├── base/                # what root syncs
+    │   ├── kustomization.yaml   # → core.yaml, tools.yaml, apps.yaml
+    │   ├── core.yaml            # ApplicationSet → Application "core"  (folder ../core)
+    │   ├── tools.yaml           # ApplicationSet → Application "tools" (folder ../tools)
+    │   └── apps.yaml            # ApplicationSet → Application "apps"  (folder ../apps)
+    ├── core/   kustomization.yaml  argocd.yaml  cert-manager.yaml  sealed-secrets.yaml
+    ├── tools/  kustomization.yaml  beszel.yaml
+    └── apps/   kustomization.yaml  opentodo.yaml
+```
+
+Source: `github.com/kishoredurai/cinfra-hub`, branch `main`. Argo CD only
+sees what's pushed there.
+
+## The kustomization decides what's deployed
+
+Each ApplicationSet (Git **directories** generator) creates one Application
+per layer: `core`, `tools` and `apps`. That Application points at the layer
+folder, so Argo CD builds its **`kustomization.yaml`**. **Only files listed
+there are deployed**, and the kustomization is the single list of a layer's
+apps. Each app file holds, in sync-wave order (the waves apply across the
+whole layer):
+
+| Wave | Object | Example (`apps/opentodo.yaml`) |
+| --- | --- | --- |
+| -2 | **AppProject** `<name>`: only its own namespace and sources | `opentodo`: this repo, namespace `opentodo`, cluster-scoped: Namespace only |
+| -1 | **Application** `<name>-namespace`: its namespace, from the **argocd-onboarding** Helm chart (`k8s/charts/argocd-onboarding`) | `opentodo-namespace` (values: `namespaces: [{name: opentodo, layer: apps}]`) |
+| 0 (1, ...) | **Application(s)** `<name>`: the app itself | `opentodo` → `k8s/apps/opentodo` |
+
+So within a file, the project exists before the namespace, and the namespace
+before the app. Later waves wait for earlier Applications to be **Healthy**
+(the Application health check is in `k8s/core/argocd/base/argocd-cm.yaml`).
+For example, `core/cert-manager.yaml` installs cert-manager (wave 0), then
+the Let's Encrypt `cluster-issuer` (wave 1).
+
+| File | AppProject may deploy | Cluster-scoped |
+| --- | --- | --- |
+| `core/argocd.yaml` | `argocd` (this repo) | all (CRDs, ClusterRoles) |
+| `core/cert-manager.yaml` | `cert-manager`, `kube-system` (jetstack + this repo) | all (CRDs, webhooks, ClusterIssuer) |
+| `core/sealed-secrets.yaml` | `sealed-secrets` (bitnami + this repo) | all (CRD, ClusterRoles) |
+| `tools/beszel.yaml` | `beszel` (this repo) | Namespace only |
+| `apps/opentodo.yaml` | `opentodo` (this repo) | Namespace only |
+
+The layer Applications (`core`, `tools`, `apps`) use project `default`,
+because all they create is Argo CD objects in `argocd`; the workloads run
+under each app file's restricted project.
+
+**Safety:**
+- Namespaces are never deleted: the namespace Applications have
+  `prune: false`, and the chart (`protect: true`) sets
+  `Prune=false,Delete=false` on every Namespace.
+- `argocd` manages itself with `prune: false`.
+- `preserveResourcesOnDeletion` is set on every ApplicationSet. Removing a
+  file from a kustomization deletes that app's Argo CD objects (AppProject,
+  Applications), but the workloads stay running, because the Applications
+  have no finalizers.
+
+## Adding an app or tool
+
+One commit:
+1. `k8s/<apps|tools>/<name>/` with a `kustomization.yaml` (no Namespace, no
+   plain secrets);
+2. `argocd/app-of-apps/<apps|tools>/<name>.yaml` (copy `apps/opentodo.yaml`,
+   then replace the name, path and the onboarding values `name`/`layer`),
+   and list it in that folder's `kustomization.yaml`.
+
+The namespace comes from the argocd-onboarding chart, so there's no separate
+namespace file to add.
+
+Push. The layer's Application picks it up from the kustomization and
+creates the project, the namespace and the app.
+
+**Helm-chart tools** (Grafana, Vault, Karpenter, ...): same file layout,
+but the app's `source` is the chart (copy `core/cert-manager.yaml`). Add the
+chart repo to that file's AppProject `sourceRepos`, and allow
+cluster-scoped kinds if the chart needs them. A k8s/ folder isn't needed.
+
+## Secrets (Sealed Secrets)
+
+Secrets are committed only as **SealedSecret** objects, encrypted with the
+cluster's public key. They're safe in a public repo, and only this cluster's
+controller (`sealed-secrets/sealed-secrets-controller`) can decrypt them.
+
+```bash
+# on the VM (kubeseal: https://github.com/bitnami/sealed-secrets/releases)
+sudo k3s kubectl -n <app> create secret generic <name> --from-env-file=secrets.env \
+  --dry-run=client -o yaml \
+| sudo kubeseal --kubeconfig /etc/rancher/k3s/k3s.yaml \
+    --controller-namespace sealed-secrets --controller-name sealed-secrets-controller \
+    --format yaml > k8s/<apps|tools>/<app>/sealed-secret.yaml
+# add sealed-secret.yaml to that folder's kustomization.yaml, commit, push
+```
+
+**Back up the controller's private key** (once, and again after it rotates
+keys, every 30 days by default). Without it, a rebuilt cluster can't decrypt
+anything in Git:
+
+```bash
+sudo k3s kubectl -n sealed-secrets get secret \
+  -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml > sealed-secrets-key.yaml
+# store OFF the server (password manager / encrypted storage), never in git
+# (.gitignore blocks sealed-secrets-key*.yaml)
+```
+
+Restore it on a rebuild with
+`sudo SEALED_SECRETS_KEY=sealed-secrets-key.yaml config/k3s/install.sh`.
+The key must go into the `sealed-secrets` namespace: the script creates it
+there before Argo CD starts the controller.
+
+## Day to day
+
+```bash
+sudo k3s kubectl -n argocd get applicationsets,applications
+# UI: https://argocd.kshlab.xyz (admin)
+```
+
+**Private repo later:** add a read-only deploy key as an Argo CD repository
+secret, and switch every `repoURL` to SSH.

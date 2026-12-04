@@ -1,0 +1,25 @@
+# Repo-wide ignores. This repo is PUBLIC: anything not ignored here can be
+# pushed. CI (gitleaks) also scans every push for secrets.
+
+# --- secrets (never commit) -------------------------------------------------
+**/secrets.env
+**/*.pem
+**/*.key
+**/sealed-secrets-key*.yaml     # Sealed Secrets private key backups
+
+# --- OpenTofu / Terraform ---------------------------------------------------
+**/.terraform/
+**/.terraform.lock.hcl
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfplan
+**/crash.log
+**/crash.*.log
+**/terraform.tfvars
+**/*.auto.tfvars
+
+# --- OS / editor ------------------------------------------------------------
+.DS_Store
+*.swp
+.idea/
+.vscode/

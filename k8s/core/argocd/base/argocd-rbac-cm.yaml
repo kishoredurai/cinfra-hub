@@ -1,0 +1,8 @@
+# RBAC. Only the built-in admin exists; anyone else (future SSO users) gets
+# read-only access by default.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-rbac-cm
+data:
+  policy.default: role:readonly

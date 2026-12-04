@@ -1,0 +1,10 @@
+apiVersion: v2
+name: argocd-onboarding
+description: >-
+  Onboards an app onto the cluster for Argo CD. For now it creates the app's
+  namespace(s) with standard labels and Argo CD safety annotations.
+  Used by every <app>-namespace Application in argocd/app-of-apps/.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords: [argocd, onboarding, namespace]

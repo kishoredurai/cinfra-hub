@@ -1,0 +1,9 @@
+# Component flags.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cmd-params-cm
+data:
+  # TLS is terminated by the ingress (Traefik on k3s, ALB on EKS), so
+  # argocd-server serves plain HTTP inside the cluster.
+  server.insecure: "true"

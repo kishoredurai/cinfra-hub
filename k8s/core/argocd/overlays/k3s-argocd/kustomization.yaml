@@ -1,0 +1,18 @@
+# Argo CD on k3s: base + Traefik ingress with a Let's Encrypt certificate.
+#   kubectl apply --server-side --force-conflicts -k .
+# (server-side: Argo CD's CRDs are too large for client-side apply)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+  - k3s-argocd.yaml
+
+patches:
+  - target:
+      kind: ConfigMap
+      name: argocd-cm
+    patch: |-
+      - op: add
+        path: /data/url
+        value: https://argocd.kshlab.xyz
