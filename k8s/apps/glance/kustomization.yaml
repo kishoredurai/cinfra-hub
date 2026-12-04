@@ -1,0 +1,20 @@
+# Glance dashboard. Needs core (Traefik, cert-manager, the "letsencrypt"
+# ClusterIssuer, External Secrets). Deployed by Argo CD: Application
+# "glance", defined in argocd/app-of-apps/apps/glance.yaml (manual sync).
+#
+# The login comes from Bitwarden via external-secret.yaml — no secret values
+# in Git.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - glance.yaml
+  - external-secret.yaml
+
+# Dashboard config → ConfigMap with a content-hash name, so a config change
+# rolls the pod (the Deployment reference is rewritten automatically).
+configMapGenerator:
+  - name: glance-config
+    namespace: glance
+    files:
+      - glance.yml

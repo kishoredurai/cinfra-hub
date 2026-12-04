@@ -10,3 +10,4 @@ kind: Kustomization
 
 resources:
   - opentodo.yaml # OpenTodo
+  - glance.yaml   # Glance dashboard

@@ -1,0 +1,79 @@
+# Glance dashboard config (https://github.com/glanceapp/glance/blob/main/docs/configuration.md).
+# Edit, commit, push, then Sync the "glance" app in Argo CD — the ConfigMap
+# name changes with the content, so the pod restarts with the new config.
+#
+# ${GLANCE_*} values come from Secret glance-secrets (Bitwarden, via ESO).
+server:
+  port: 8080
+  proxied: true # behind Traefik: use X-Forwarded-For (brute-force protection needs the real IP)
+
+auth:
+  secret-key: ${GLANCE_SECRET_KEY}
+  users:
+    admin:
+      password-hash: ${GLANCE_ADMIN_PASSWORD_HASH}
+
+theme:
+  background-color: 225 14 15
+  primary-color: 157 47 65
+  contrast-multiplier: 1.1
+
+pages:
+  - name: Home
+    columns:
+      - size: small
+        widgets:
+          - type: clock
+            hour-format: 24h
+          - type: calendar
+            first-day-of-week: monday
+          - type: bookmarks
+            groups:
+              - title: Lab
+                links:
+                  - title: OpenTodo
+                    url: https://todo.kshlab.xyz
+                  - title: Argo CD
+                    url: https://argocd.kshlab.xyz
+                  - title: Beszel (monitoring)
+                    url: https://monitor.kshlab.xyz
+              - title: Code
+                links:
+                  - title: cinfra-hub
+                    url: https://github.com/kishoredurai/cinfra-hub
+
+      - size: full
+        widgets:
+          - type: monitor
+            title: Lab services
+            cache: 1m
+            sites:
+              - title: OpenTodo
+                url: https://todo.kshlab.xyz
+              - title: Argo CD
+                url: https://argocd.kshlab.xyz
+              - title: Beszel
+                url: https://monitor.kshlab.xyz
+          - type: hacker-news
+            limit: 15
+            collapse-after: 5
+          - type: releases
+            cache: 1d
+            repositories:
+              - glanceapp/glance
+              - argoproj/argo-cd
+              - external-secrets/external-secrets
+              - cert-manager/cert-manager
+              - k3s-io/k3s
+              - opentofu/opentofu
+
+      - size: small
+        widgets:
+          - type: rss
+            title: Kubernetes
+            limit: 10
+            collapse-after: 5
+            cache: 12h
+            feeds:
+              - url: https://kubernetes.io/feed.xml
+                title: Kubernetes blog

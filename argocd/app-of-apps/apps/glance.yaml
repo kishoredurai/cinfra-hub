@@ -1,0 +1,70 @@
+# Glance dashboard (apps). Part of Application "apps" (built from apps/kustomization.yaml) by the
+# "apps" ApplicationSet (../base/apps.yaml):
+#   1. AppProject  glance            (wave -2)  only namespace "glance"; cluster-scoped: Namespace only
+#   2. Application glance-namespace  (wave -1)  chart k8s/charts/argocd-onboarding
+#   3. Application glance            (wave  0)  k8s/apps/glance
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: glance
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  description: Glance dashboard (apps).
+  sourceRepos:
+    - https://github.com/kishoredurai/cinfra-hub.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: glance
+  clusterResourceWhitelist: # its own Namespace only (created by glance-namespace)
+    - group: ""
+      kind: Namespace
+---
+# 2. Namespace "glance" from the argocd-onboarding chart (k8s/charts/
+#    argocd-onboarding), before the app. manual sync, and protect: true
+#    (Argo CD never deletes it).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: glance-namespace
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  project: glance
+  source:
+    repoURL: https://github.com/kishoredurai/cinfra-hub.git
+    targetRevision: main
+    path: k8s/charts/argocd-onboarding
+    helm:
+      releaseName: glance-namespace
+      valuesObject:
+        namespaces:
+          - name: glance
+            layer: apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: glance # must match the AppProject's allowed destination (Namespace itself is cluster-scoped)
+---
+# 3. glance from k8s/apps/glance.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: glance
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: glance
+  source:
+    repoURL: https://github.com/kishoredurai/cinfra-hub.git
+    targetRevision: main
+    path: k8s/apps/glance
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: glance
+  syncPolicy:
+    retry:
+      limit: 5
+      backoff: { duration: 15s, factor: 2, maxDuration: 3m }
