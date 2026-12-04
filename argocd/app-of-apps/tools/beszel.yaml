@@ -22,8 +22,8 @@ spec:
       kind: Namespace
 ---
 # 2. Namespace "beszel" from the argocd-onboarding chart (k8s/charts/
-#    argocd-onboarding), before the app. prune off and protect: true —
-#    a namespace is never deleted by Argo CD.
+#    argocd-onboarding), before the app. manual sync, and protect: true
+#    (Argo CD never deletes it).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -45,10 +45,7 @@ spec:
             layer: tools
   destination:
     server: https://kubernetes.default.svc
-  syncPolicy:
-    automated:
-      prune: false
-      selfHeal: true
+    namespace: beszel # must match the AppProject's allowed destination (Namespace itself is cluster-scoped)
 ---
 # 3. beszel from k8s/tools/beszel.
 apiVersion: argoproj.io/v1alpha1
@@ -68,9 +65,6 @@ spec:
     server: https://kubernetes.default.svc
     namespace: beszel
   syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
     retry:
       limit: 5
       backoff: { duration: 15s, factor: 2, maxDuration: 3m }

@@ -27,8 +27,8 @@ spec:
       kind: "*"
 ---
 # 2. Namespace "cert-manager" from the argocd-onboarding chart (k8s/charts/
-#    argocd-onboarding), before the app. prune off and protect: true —
-#    a namespace is never deleted by Argo CD.
+#    argocd-onboarding), before the app. manual sync, and protect: true
+#    (Argo CD never deletes it).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -50,10 +50,7 @@ spec:
             layer: core
   destination:
     server: https://kubernetes.default.svc
-  syncPolicy:
-    automated:
-      prune: false
-      selfHeal: true
+    namespace: cert-manager # must match the AppProject's allowed destination (Namespace itself is cluster-scoped)
 ---
 # 3. cert-manager (Helm). crds.keep: deleting this app never deletes the CRDs
 #    (and with them every Certificate).
@@ -80,9 +77,6 @@ spec:
     server: https://kubernetes.default.svc
     namespace: cert-manager
   syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
     syncOptions:
       - ServerSideApply=true
 ---
@@ -104,9 +98,6 @@ spec:
     server: https://kubernetes.default.svc
     namespace: cert-manager
   syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
     syncOptions:
       - SkipDryRunOnMissingResource=true
     retry:

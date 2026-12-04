@@ -4,7 +4,7 @@
 #   2. Application argocd-namespace  (wave -1)  chart k8s/charts/argocd-onboarding
 #   3. Application argocd            (wave  0)  k8s/core/argocd/overlays/k3s-argocd
 #
-# Argo CD manages itself. prune is off so a bad commit can never delete it;
+# Argo CD manages itself (manual sync: review the diff, then Sync);
 # server-side apply because its CRDs are too big for client-side apply.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
@@ -25,8 +25,8 @@ spec:
       kind: "*"
 ---
 # 2. Namespace "argocd" from the argocd-onboarding chart (k8s/charts/
-#    argocd-onboarding), before the app. prune off and protect: true —
-#    a namespace is never deleted by Argo CD.
+#    argocd-onboarding), before the app. manual sync, and protect: true
+#    (Argo CD never deletes it).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -48,10 +48,7 @@ spec:
             layer: core
   destination:
     server: https://kubernetes.default.svc
-  syncPolicy:
-    automated:
-      prune: false
-      selfHeal: true
+    namespace: argocd # must match the AppProject's allowed destination (Namespace itself is cluster-scoped)
 ---
 # 3. Argo CD from k8s/core/argocd (k3s overlay).
 apiVersion: argoproj.io/v1alpha1
@@ -71,8 +68,5 @@ spec:
     server: https://kubernetes.default.svc
     namespace: argocd
   syncPolicy:
-    automated:
-      prune: false
-      selfHeal: true
     syncOptions:
       - ServerSideApply=true

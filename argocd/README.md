@@ -47,11 +47,36 @@ whole layer):
 | -1 | **Application** `<name>-namespace`: its namespace, from the **argocd-onboarding** Helm chart (`k8s/charts/argocd-onboarding`) | `opentodo-namespace` (values: `namespaces: [{name: opentodo, layer: apps}]`) |
 | 0 (1, ...) | **Application(s)** `<name>`: the app itself | `opentodo` → `k8s/apps/opentodo` |
 
-So within a file, the project exists before the namespace, and the namespace
-before the app. Later waves wait for earlier Applications to be **Healthy**
-(the Application health check is in `k8s/core/argocd/base/argocd-cm.yaml`).
-For example, `core/cert-manager.yaml` installs cert-manager (wave 0), then
-the Let's Encrypt `cluster-issuer` (wave 1).
+The waves order how the Application **objects** are created. Deploying is
+manual (see below).
+
+## Sync policy: what's automatic, what's manual
+
+| Automatic sync (prune + self-heal) | Manual sync |
+| --- | --- |
+| `root`, plus the layer Applications `core`, `tools` and `apps` (from the ApplicationSets in `base/`) | Every Application **inside** a layer file: `argocd`, `cert-manager`, `cluster-issuer`, `external-secrets`, `external-secrets-config`, `beszel`, `opentodo`, and all `*-namespace` apps |
+
+So a push **creates or updates the Application objects** automatically, but
+**nothing is deployed** until you sync that Application (UI: **Sync**, or
+`kubectl` below). Changes show as **OutOfSync** until then.
+
+Sync in dependency order:
+
+```bash
+sync() { kubectl -n argocd patch application "$1" --type merge -p '{"operation":{"sync":{}}}'; }
+# 1. namespaces
+for a in argocd-namespace cert-manager-namespace external-secrets-namespace beszel-namespace opentodo-namespace; do sync $a; done
+# 2. core components (wait until each is Healthy: kubectl -n argocd get applications)
+sync cert-manager; sync external-secrets
+sync cluster-issuer; sync external-secrets-config      # after cert-manager / ESO are Healthy
+sync argocd
+# 3. tools, then apps
+sync beszel; sync opentodo
+```
+
+Each `<app>-namespace` must be synced before its app, and the issuer and
+ESO config after cert-manager and ESO. Apps that depend on something retry
+on failure (`retry` in their file).
 
 | File | AppProject may deploy | Cluster-scoped |
 | --- | --- | --- |

@@ -52,7 +52,8 @@ on it for the certificate.
   archived).
 - **No ingress at all?** You can make `argocd-server` itself a `LoadBalancer`,
   but **do it in your overlay, not with `kubectl patch`**: Argo CD manages
-  itself, and self-heal would revert a manual patch. It serves plain HTTP
+  itself, so a manual patch shows as drift and the next sync of the `argocd`
+  app reverts it. It serves plain HTTP
   (TLS ends at the ingress in this setup), so terminate TLS on the load
   balancer or use it only for testing:
   ```yaml
@@ -150,9 +151,12 @@ the cluster:
 kubectl -n argocd get applicationsets,applications
 ```
 
-Every Application should end up **Synced / Healthy**: the three layer
-Applications `core`, `tools` and `apps`, and inside them each app plus its
-`<app>-namespace`. Then check the secrets:
+The layer Applications `core`, `tools` and `apps` sync on their own and
+create every app's Application. **Those apps are manual**, so sync them in
+order: namespaces, then cert-manager and ESO, then the issuer and ESO
+config, then argocd, then tools and apps. The commands are in
+[README.md](README.md) "Sync policy". Once synced, each should be **Synced /
+Healthy**. Then check the secrets:
 
 ```bash
 kubectl get clustersecretstore bitwarden        # READY True = Bitwarden reachable, token OK
@@ -179,4 +183,5 @@ Tools work the same way, under `tools/`.
 | App `Progressing` forever | A missing data dir (step 7) or Secret: `kubectl -n <app> get pods,events,externalsecret` |
 | `ClusterSecretStore` not Ready | Token (step 4), or the org/project IDs: `kubectl describe clustersecretstore bitwarden`, `kubectl -n external-secrets logs deploy/bitwarden-sdk-server` |
 | No TLS certificate | DNS points at the ingress? `kubectl -n <app> get certificate,challenge` |
-| "CRD not found" on first sync | Usually fixes itself through retries once cert-manager is Healthy |
+| "CRD not found" on first sync | Sync order: sync cert-manager / external-secrets first and wait until Healthy |
+| App stays **OutOfSync** after a push | Expected: inner apps are manual. Review the diff, then Sync |

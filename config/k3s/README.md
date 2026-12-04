@@ -34,14 +34,19 @@ read -rs BWS_ACCESS_TOKEN && export BWS_ACCESS_TOKEN && sudo -E ./install.sh
 ## Taking over an existing k3s install
 
 If cert-manager was installed earlier by k3s's own Helm controller (a
-`HelmChart` in `kube-system`, as on `gemini-vm`), hand it to Argo CD
-**without uninstalling it**. Removing the finalizer stops k3s from running
-a `helm uninstall`:
+`HelmChart` in `kube-system`, as on `gemini-vm`), remove that HelmChart and
+let Argo CD reinstall cert-manager:
 
 ```bash
-sudo k3s kubectl -n kube-system patch helmchart cert-manager --type merge -p '{"metadata":{"finalizers":null}}'
 sudo k3s kubectl -n kube-system delete helmchart cert-manager
 ```
+
+This **uninstalls cert-manager**; k3s's Helm controller does that even if
+you strip the finalizer first. What survives: cert-manager's CRDs (the
+chart keeps them), the `letsencrypt` ClusterIssuer, every Certificate, and
+the TLS Secrets. So sites keep serving HTTPS. Only issuing and renewing
+pause until Argo CD reinstalls cert-manager in the next step (same chart,
+v1.21.3), which takes a few minutes. Run `install.sh` right after.
 
 Then run `install.sh`: it asks for the Bitwarden token, re-applies Argo CD
 in place, and applies the root.

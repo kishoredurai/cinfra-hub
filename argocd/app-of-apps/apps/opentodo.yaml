@@ -22,8 +22,8 @@ spec:
       kind: Namespace
 ---
 # 2. Namespace "opentodo" from the argocd-onboarding chart (k8s/charts/
-#    argocd-onboarding), before the app. prune off and protect: true —
-#    a namespace is never deleted by Argo CD.
+#    argocd-onboarding), before the app. manual sync, and protect: true
+#    (Argo CD never deletes it).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -45,10 +45,7 @@ spec:
             layer: apps
   destination:
     server: https://kubernetes.default.svc
-  syncPolicy:
-    automated:
-      prune: false
-      selfHeal: true
+    namespace: opentodo # must match the AppProject's allowed destination (Namespace itself is cluster-scoped)
 ---
 # 3. opentodo from k8s/apps/opentodo.
 apiVersion: argoproj.io/v1alpha1
@@ -68,9 +65,6 @@ spec:
     server: https://kubernetes.default.svc
     namespace: opentodo
   syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
     retry:
       limit: 5
       backoff: { duration: 15s, factor: 2, maxDuration: 3m }
