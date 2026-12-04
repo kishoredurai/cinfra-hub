@@ -4,7 +4,7 @@
 # inbound ports. Agent installer: ../../../config/servers/beszel-agent/.
 #
 # The admin user is created on first start from USER_EMAIL / USER_PASSWORD
-# in "beszel-secrets" (created once by hand from secrets.env, gitignored), so the
+# in "beszel-secrets" (from Bitwarden via external-secret.yaml, ESO), so the
 # empty hub can't be claimed by whoever opens it first.
 apiVersion: apps/v1
 kind: Deployment

@@ -5,7 +5,6 @@
 **/secrets.env
 **/*.pem
 **/*.key
-**/sealed-secrets-key*.yaml     # Sealed Secrets private key backups
 
 # --- OpenTofu / Terraform ---------------------------------------------------
 **/.terraform/

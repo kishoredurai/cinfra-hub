@@ -1,8 +1,7 @@
 # OpenTodo on k3s, reachable only at https://todo.kshlab.xyz (any other
 # host, including the bare IP, gets Traefik's 404).
 #
-# Secrets are NOT in this folder: "opentodo-secrets" is created once by hand
-# from secrets.env (gitignored; see README "Secrets").
+# "opentodo-secrets" comes from Bitwarden via external-secret.yaml (ESO).
 apiVersion: v1
 kind: ConfigMap
 metadata:

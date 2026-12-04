@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # Bootstraps a single-node k3s cluster for GitOps: installs k3s, installs
 # Argo CD, then applies the root (argocd/root.yaml). From then on Argo
-# CD deploys everything else from Git (cert-manager, Sealed Secrets, the
-# Let's Encrypt issuer, Argo CD itself, and every app in k8s/apps/).
+# CD deploys everything else from Git (cert-manager, External Secrets, the
+# Let's Encrypt issuer, Argo CD itself, and every app).
 #
 # Run ON THE VM, from a copy of the repo, as root:
 #
-#   sudo ./install.sh
-#   sudo SEALED_SECRETS_KEY=/path/sealed-secrets-key.yaml ./install.sh   # rebuild
+#   sudo ./install.sh                                   # asks for the Bitwarden token
+#   sudo -E ./install.sh   (with BWS_ACCESS_TOKEN set)   # non-interactive
 #
-# SEALED_SECRETS_KEY restores the Sealed Secrets private key BEFORE Argo CD
-# starts the controller, so the sealed secrets already in Git decrypt on a
-# rebuilt cluster. Safe to re-run.
+# It asks for the READ-ONLY Bitwarden Secrets Manager access token and stores
+# it before Argo CD starts, so External Secrets can fetch every app secret.
+# Safe to re-run: an existing token is kept unless BWS_ACCESS_TOKEN is set.
 set -euo pipefail
 
 K3S_CHANNEL="${K3S_CHANNEL:-stable}"
@@ -51,16 +51,27 @@ wait_for "Traefik CRDs" k get crd middlewares.traefik.io
 k get nodes
 
 # ---------------------------------------------------------------------------
-log "2/4 Sealed Secrets key"
-if [[ -n "${SEALED_SECRETS_KEY:-}" ]]; then
-  # The key lives in the controller's namespace; Argo CD's
-  # sealed-secrets-namespace Application adopts the namespace later.
-  k create namespace sealed-secrets --dry-run=client -o yaml | k apply -f - >/dev/null
-  k apply -f "$SEALED_SECRETS_KEY"
-  echo "restored (the controller picks it up when Argo CD starts it)"
+log "2/4 Bitwarden access token (External Secrets Operator)"
+# The one secret Argo CD can't take from Git: the READ-ONLY Bitwarden Secrets
+# Manager machine-account token. ESO uses it to fetch every app secret.
+# Stored as external-secrets/bitwarden-access-token (key "token").
+if k -n external-secrets get secret bitwarden-access-token >/dev/null 2>&1 && [[ -z "${BWS_ACCESS_TOKEN:-}" ]]; then
+  echo "already present — keeping it (set BWS_ACCESS_TOKEN to replace it)"
 else
-  echo "none given — a new key is generated (fine for a NEW cluster; on a rebuild,"
-  echo "pass SEALED_SECRETS_KEY or the sealed secrets in Git won't decrypt)"
+  token="${BWS_ACCESS_TOKEN:-}"
+  if [[ -z "$token" ]]; then
+    [[ -t 0 ]] || { echo "no terminal to ask for the token: set BWS_ACCESS_TOKEN (sudo -E)" >&2; exit 1; }
+    read -rsp "Bitwarden Secrets Manager access token (read-only machine account): " token; echo
+  fi
+  [[ -n "$token" ]] || { echo "empty token" >&2; exit 1; }
+  k create namespace external-secrets --dry-run=client -o yaml | k apply -f - >/dev/null
+  # Value via stdin, so it never appears in the process list.
+  printf '%s' "$token" \
+    | k -n external-secrets create secret generic bitwarden-access-token \
+        --from-file=token=/dev/stdin --dry-run=client -o yaml \
+    | k apply -f - >/dev/null
+  unset token
+  echo "stored in external-secrets/bitwarden-access-token"
 fi
 
 # ---------------------------------------------------------------------------
@@ -86,5 +97,5 @@ cat <<'OUT'
 Next:
 - Admin password: sudo k3s kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo
 - Apps that need data dirs under /srv/<app> — see each app's README.
-- Back up the Sealed Secrets key once it exists (argocd/README.md).
+- App secrets come from Bitwarden (project cinfra-hub) — add/rotate them there.
 OUT

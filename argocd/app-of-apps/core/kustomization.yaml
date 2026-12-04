@@ -11,4 +11,4 @@ kind: Kustomization
 resources:
   - argocd.yaml         # Argo CD itself
   - cert-manager.yaml   # cert-manager + Let's Encrypt cluster-issuer
-  - sealed-secrets.yaml # Sealed Secrets controller
+  - external-secrets.yaml # External Secrets Operator + Bitwarden Secrets Manager store

@@ -1,4 +1,4 @@
-# ApplicationSet "core": what the cluster needs to work (Argo CD, cert-manager + issuer, Sealed Secrets).
+# ApplicationSet "core": what the cluster needs to work (Argo CD, cert-manager + issuer, External Secrets).
 #
 # Generates ONE Application, "core", for the folder argocd/app-of-apps/core/.
 # Argo CD builds that folder's kustomization.yaml, so the kustomization is

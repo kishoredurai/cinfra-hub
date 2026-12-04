@@ -9,7 +9,7 @@ with daily encrypted backups to GCS.
 | `kustomization.yaml` | The manifests below. Deployed by Argo CD as app `opentodo` (defined in [`argocd/app-of-apps/apps/opentodo.yaml`](../../../argocd/README.md)) |
 | `opentodo.yaml` | Namespace, config, Deployment, Service, Ingress for `todo.kshlab.xyz` |
 | `backup-cronjob.yaml` | Daily copy of backup archives to GCS |
-| `secrets.env` | **Not in git** (`.gitignore`). Setup token + backup passphrase; turned into the `opentodo-secrets` secret by hand (step 3) |
+| `external-secret.yaml` | `opentodo-secrets` from Bitwarden (ESO): `opentodo-setup-token`, `opentodo-backup-passphrase` |
 
 Needs the cluster from [`../../../config/k3s/`](../../../config/k3s/README.md)
 (k3s + Argo CD), which deploys core: Traefik, cert-manager and the
@@ -36,25 +36,15 @@ Needs the cluster from [`../../../config/k3s/`](../../../config/k3s/README.md)
    # data directory (owned by the image's nonroot user, 65532)
    sudo mkdir -p /srv/opentodo/data/backups
    sudo chown -R 65532:65532 /srv/opentodo/data
-
-   # secrets.env: FIRST INSTALL ONLY. Never regenerate it later: a new
-   # passphrase makes existing backups unreadable (see "Secrets" below).
-   sudo sh -c 'umask 077; {
-     echo "OPENTODO_SETUP_TOKEN=$(openssl rand -hex 16)"
-     echo "OPENTODO_BACKUP_PASSPHRASE=$(openssl rand -base64 30 | tr -d "\n")"
-   } > secrets.env'
-
-   # the secret (not in Git, so Argo CD never sees or changes it)
-   sudo k3s kubectl create namespace opentodo --dry-run=client -o yaml | sudo k3s kubectl apply -f -
-   sudo k3s kubectl -n opentodo create secret generic opentodo-secrets \
-     --from-env-file=secrets.env --dry-run=client -o yaml | sudo k3s kubectl apply -f -
    ```
-   Argo CD deploys the rest (app `opentodo`); it retries until the data
-   dir and secret exist. **Save the passphrase** (see below).
+   The secret comes from Bitwarden: ESO creates `opentodo-secrets` from
+   `opentodo-setup-token` and `opentodo-backup-passphrase` (project
+   `cinfra-hub`). Argo CD deploys the rest and retries until the data dir
+   exists.
 4. Open https://todo.kshlab.xyz. The certificate appears within minutes of
    DNS resolving: `sudo k3s kubectl -n opentodo get certificate` shows
-   `READY True`. Create the owner account with the setup token:
-   `sudo grep SETUP_TOKEN ~/cinfra-hub/k8s/apps/opentodo/secrets.env`.
+   `READY True`. Create the owner account with the setup token, the
+   `opentodo-setup-token` value in Bitwarden.
 
 To change the hostname, edit `OPENTODO_BASE_URL` in `opentodo.yaml` and
 the Ingress `host`/`tls` entries in the same file, then re-apply.
@@ -70,20 +60,14 @@ ssh kishore@<vm> 'sudo k3s kubectl -n opentodo rollout restart deploy/opentodo' 
 
 ### Secrets
 
-The secret `opentodo-secrets` lives only in the cluster (and in
-`secrets.env` on the VM). It's not in Git, and Argo CD doesn't manage it;
-the namespace has `Prune=false,Delete=false`, so Argo CD can't delete it
-either. To rotate the setup token, edit `secrets.env` and re-run the
-`create secret ... | apply` command from step 3. **Never change the backup
-passphrase**, or existing archives become unreadable. To recover
-`secrets.env` from the cluster:
+`opentodo-secrets` is created and refreshed hourly by External Secrets from
+Bitwarden Secrets Manager (`external-secret.yaml`). Change values in
+**Bitwarden**, not in the cluster; ESO overwrites manual edits.
+`deletionPolicy: Retain` keeps the Secret if a value is removed from
+Bitwarden.
 
-```bash
-cd ~/cinfra-hub/k8s/apps/opentodo
-sudo sh -c 'umask 077; for k in OPENTODO_SETUP_TOKEN OPENTODO_BACKUP_PASSPHRASE; do
-  echo "$k=$(k3s kubectl -n opentodo get secret opentodo-secrets -o jsonpath="{.data.$k}" | base64 -d)"
-done > secrets.env'
-```
+**Never change `opentodo-backup-passphrase`**: existing backup archives
+can't be decrypted without it.
 
 ## Notes
 

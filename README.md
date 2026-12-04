@@ -31,7 +31,7 @@ Step by step for the cluster: [argocd/SETUP.md](argocd/SETUP.md).
    `sudo ./install.sh` on the VM installs k3s and Argo CD, then hands over to
    [`argocd/root.yaml`](argocd/README.md).
 4. Argo CD deploys the rest from `main`, in three layers: **core**
-   (cert-manager, Sealed Secrets, the Let's Encrypt issuer, Argo CD itself),
+   (cert-manager, External Secrets, the Let's Encrypt issuer, Argo CD itself),
    then **tools** (every folder in `k8s/tools/`), then **apps** (every
    folder in `k8s/apps/`).
 5. **Per app**: one-time host prep (data dirs) and its secret; see each
@@ -39,9 +39,10 @@ Step by step for the cluster: [argocd/SETUP.md](argocd/SETUP.md).
 
 ## Conventions
 
-- **This repo is public.** Never commit secrets. `.gitignore` covers
-  `secrets.env`, state files and keys. Secrets go into the cluster as Sealed
-  Secrets (encrypted, safe to commit) or by hand.
+- **This repo is public.** Never commit secrets. They live in **Bitwarden
+  Secrets Manager** (project `cinfra-hub`), and External Secrets Operator
+  copies them into the cluster. Git holds only *which* secret to fetch.
+  `.gitignore` also blocks `secrets.env`, state files and keys.
 - **Changes go through Git:** edit, commit, push to `main`, and Argo CD
   syncs. `kubectl apply` by hand is only for bootstrap and emergencies.
 - **New app or tool:** in one commit, add

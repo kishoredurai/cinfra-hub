@@ -13,7 +13,7 @@ Manifests Argo CD deploys, in three layers that match [`../argocd/`](../argocd/R
 | [`apps/opentodo/`](apps/opentodo/README.md) | apps | OpenTodo at todo.kshlab.xyz | Argo CD (ApplicationSet `apps`) |
 
 - **core** (trusted): what the cluster needs to work. cert-manager and the
-  Sealed Secrets controller are Helm charts listed directly in the "core"
+  External Secrets Operator are Helm charts listed directly in the "core"
   ApplicationSet (`../argocd/app-of-apps/base/core.yaml`), so they have no folder
   here.
 - **tools**: shared services, such as monitoring, Grafana, Vault,

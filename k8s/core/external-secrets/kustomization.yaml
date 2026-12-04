@@ -1,0 +1,8 @@
+# ESO's connection to Bitwarden Secrets Manager. Deployed by Application
+# "external-secrets-config" (argocd/app-of-apps/core/external-secrets.yaml).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - sdk-server-tls.yaml     # self-signed cert for the in-cluster Bitwarden SDK server
+  - clustersecretstore.yaml # ClusterSecretStore "bitwarden" (project cinfra-hub)

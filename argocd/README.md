@@ -6,7 +6,7 @@
 root  (argocd/root.yaml, the only thing applied by hand)
  └─▶ app-of-apps/base/              kustomization: 3 ApplicationSets
       ├─▶ ApplicationSet core  (wave -1) ─▶ Application core  ─▶ core/kustomization.yaml
-      │        argocd.yaml · cert-manager.yaml · sealed-secrets.yaml
+      │        argocd.yaml · cert-manager.yaml · external-secrets.yaml
       ├─▶ ApplicationSet tools (wave  1) ─▶ Application tools ─▶ tools/kustomization.yaml
       │        beszel.yaml
       └─▶ ApplicationSet apps  (wave  2) ─▶ Application apps  ─▶ apps/kustomization.yaml
@@ -24,7 +24,7 @@ argocd/
     │   ├── core.yaml            # ApplicationSet → Application "core"  (folder ../core)
     │   ├── tools.yaml           # ApplicationSet → Application "tools" (folder ../tools)
     │   └── apps.yaml            # ApplicationSet → Application "apps"  (folder ../apps)
-    ├── core/   kustomization.yaml  argocd.yaml  cert-manager.yaml  sealed-secrets.yaml
+    ├── core/   kustomization.yaml  argocd.yaml  cert-manager.yaml  external-secrets.yaml
     ├── tools/  kustomization.yaml  beszel.yaml
     └── apps/   kustomization.yaml  opentodo.yaml
 ```
@@ -57,7 +57,7 @@ the Let's Encrypt `cluster-issuer` (wave 1).
 | --- | --- | --- |
 | `core/argocd.yaml` | `argocd` (this repo) | all (CRDs, ClusterRoles) |
 | `core/cert-manager.yaml` | `cert-manager`, `kube-system` (jetstack + this repo) | all (CRDs, webhooks, ClusterIssuer) |
-| `core/sealed-secrets.yaml` | `sealed-secrets` (bitnami + this repo) | all (CRD, ClusterRoles) |
+| `core/external-secrets.yaml` | `external-secrets` (external-secrets charts + this repo) | all (CRDs, webhooks, ClusterSecretStore) |
 | `tools/beszel.yaml` | `beszel` (this repo) | Namespace only |
 | `apps/opentodo.yaml` | `opentodo` (this repo) | Namespace only |
 
@@ -95,37 +95,38 @@ but the app's `source` is the chart (copy `core/cert-manager.yaml`). Add the
 chart repo to that file's AppProject `sourceRepos`, and allow
 cluster-scoped kinds if the chart needs them. A k8s/ folder isn't needed.
 
-## Secrets (Sealed Secrets)
+## Secrets (External Secrets + Bitwarden)
 
-Secrets are committed only as **SealedSecret** objects, encrypted with the
-cluster's public key. They're safe in a public repo, and only this cluster's
-controller (`sealed-secrets/sealed-secrets-controller`) can decrypt them.
+No secret values are in Git. They live in **Bitwarden Secrets Manager**
+(bitwarden.com, project `cinfra-hub`). **External Secrets Operator** copies
+them into normal Kubernetes Secrets:
 
-```bash
-# on the VM (kubeseal: https://github.com/bitnami/sealed-secrets/releases)
-sudo k3s kubectl -n <app> create secret generic <name> --from-env-file=secrets.env \
-  --dry-run=client -o yaml \
-| sudo kubeseal --kubeconfig /etc/rancher/k3s/k3s.yaml \
-    --controller-namespace sealed-secrets --controller-name sealed-secrets-controller \
-    --format yaml > k8s/<apps|tools>/<app>/sealed-secret.yaml
-# add sealed-secret.yaml to that folder's kustomization.yaml, commit, push
+```
+Bitwarden project cinfra-hub ──(read-only machine-account token)──▶ ESO ──▶ Secret <app>-secrets ──▶ app
 ```
 
-**Back up the controller's private key** (once, and again after it rotates
-keys, every 30 days by default). Without it, a rebuilt cluster can't decrypt
-anything in Git:
+| Piece | Where |
+| --- | --- |
+| ESO + Bitwarden SDK server (Helm) | `app-of-apps/core/external-secrets.yaml` |
+| SDK-server TLS + `ClusterSecretStore` "bitwarden" | `k8s/core/external-secrets/` (fill in `organizationID` / `projectID`) |
+| The access token: **the only secret not in Bitwarden or Git** | Secret `external-secrets/bitwarden-access-token` (key `token`), created by `config/k3s/install.sh` |
+| One `ExternalSecret` per app | e.g. `k8s/apps/opentodo/external-secret.yaml` |
 
-```bash
-sudo k3s kubectl -n sealed-secrets get secret \
-  -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml > sealed-secrets-key.yaml
-# store OFF the server (password manager / encrypted storage), never in git
-# (.gitignore blocks sealed-secrets-key*.yaml)
-```
+Only `tools` and `apps` namespaces may use the store (selected by the
+`cinfra-hub/layer` label from the onboarding chart).
 
-Restore it on a rebuild with
-`sudo SEALED_SECRETS_KEY=sealed-secrets-key.yaml config/k3s/install.sh`.
-The key must go into the `sealed-secrets` namespace: the script creates it
-there before Argo CD starts the controller.
+**Adding a secret for an app:**
+1. Create it in Bitwarden:
+   `bws secret create <app>-<what> "<value>" <project-id> >/dev/null`
+   (with an access token that can write).
+2. Reference it from the app's `external-secret.yaml`:
+   `- secretKey: MY_ENV_VAR` / `remoteRef: { key: <app>-<what> }`.
+3. Commit and push. ESO refreshes every hour. To refresh right away:
+   `kubectl -n <app> annotate externalsecret <name> force-sync=$(date +%s) --overwrite`.
+
+**Rebuilding a cluster:** only the access token is needed, and you can make
+a new one in Bitwarden at any time. Every app secret comes back from
+Bitwarden automatically.
 
 ## Day to day
 

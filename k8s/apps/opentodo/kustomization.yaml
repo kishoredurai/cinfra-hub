@@ -2,12 +2,12 @@
 # ClusterIssuer). Deployed by Argo CD: Application "opentodo", defined in
 # argocd/app-of-apps/apps/opentodo.yaml.
 #
-# The secret "opentodo-secrets" is NOT built here: it's created once by hand
-# from secrets.env (gitignored), so this folder works from Git with no
-# secret material in it. See README "Secrets".
+# The secret "opentodo-secrets" comes from Bitwarden Secrets Manager via
+# external-secret.yaml (External Secrets Operator) — no secret values in Git.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 resources:
   - opentodo.yaml
   - backup-cronjob.yaml
+  - external-secret.yaml # Secret from Bitwarden (ESO)

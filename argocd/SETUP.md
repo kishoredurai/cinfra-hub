@@ -6,7 +6,7 @@ and hand the cluster over to this repo's app of apps. How it's structured:
 
 All commands use plain `kubectl` against your current context. On k3s, use
 `sudo k3s kubectl` (or `export KUBECONFIG=/etc/rancher/k3s/k3s.yaml`).
-On k3s, [`config/k3s/install.sh`](../config/k3s/README.md) automates steps 3–5 (k3s already ships Traefik, so step 1 is done).
+On k3s, [`config/k3s/install.sh`](../config/k3s/README.md) automates steps 3–5, including asking for the Bitwarden token (k3s already ships Traefik, so step 1 is done).
 
 ## 0. Prerequisites
 
@@ -14,6 +14,10 @@ On k3s, [`config/k3s/install.sh`](../config/k3s/README.md) automates steps 3–5
 - A **DNS name** for the Argo CD UI that you can point at the load balancer (step 1).
 - This repo **pushed** to the branch Argo CD reads (`main`). Argo CD only
   reads GitHub, not your local copy.
+- **Bitwarden Secrets Manager:** project `cinfra-hub` with the app secrets,
+  plus a **read-only machine account** and its **access token**. Its
+  `organizationID` and `projectID` must be set in
+  `k8s/core/external-secrets/clustersecretstore.yaml` (and pushed).
 
 ## 1. Ingress controller + load balancer
 
@@ -86,14 +90,18 @@ kubectl apply --server-side --force-conflicts -k "$OVERLAY"   # server-side: CRD
 kubectl -n argocd rollout status deploy/argocd-server
 ```
 
-## 4. (Rebuild only) Restore the Sealed Secrets key
+## 4. Bitwarden access token
 
-Skip this on a new cluster. When rebuilding one whose sealed secrets are
-already in Git, restore the key before the controller starts:
+External Secrets needs one secret that can't come from Git: the read-only
+machine-account token. Create it before the root, so ESO can fetch app
+secrets as soon as it starts:
 
 ```bash
-kubectl create namespace sealed-secrets --dry-run=client -o yaml | kubectl apply -f -
-kubectl apply -f sealed-secrets-key.yaml
+kubectl create namespace external-secrets --dry-run=client -o yaml | kubectl apply -f -
+read -rs BWS_TOKEN                     # paste the token (not shown, not in history)
+printf '%s' "$BWS_TOKEN" | kubectl -n external-secrets create secret generic bitwarden-access-token \
+  --from-file=token=/dev/stdin --dry-run=client -o yaml | kubectl apply -f -
+unset BWS_TOKEN
 ```
 
 ## 5. Apply the root
@@ -120,18 +128,18 @@ and open http://localhost:8080.
 
 ## 7. App prerequisites
 
-Argo CD creates each app's namespace, then retries the app until whatever
-it needs exists. Check each app's README for its prerequisites. Typically:
+Argo CD creates each app's namespace, and ESO creates its Secret from
+Bitwarden. What's left is anything the app needs **on the node** or from
+the cluster:
 
-- **Secrets that aren't in Git yet:**
-  ```bash
-  kubectl -n <app> create secret generic <name> --from-env-file=secrets.env \
-    --dry-run=client -o yaml | kubectl apply -f -
-  ```
-  Or commit them as SealedSecrets (see [README.md](README.md) "Secrets").
 - **Storage:** apps that use `hostPath` (today: OpenTodo, Beszel) need their
-  data directory on the node. On a multi-node or managed cluster, switch
-  those volumes to a PersistentVolumeClaim.
+  data directory on the node, for example:
+  ```bash
+  sudo mkdir -p /srv/opentodo/data/backups && sudo chown -R 65532:65532 /srv/opentodo/data
+  sudo mkdir -p /srv/beszel/data
+  ```
+  On a multi-node or managed cluster, switch those volumes to a
+  PersistentVolumeClaim.
 - **Ingress:** the current app manifests use Traefik (`ingressClassName:
   traefik`, plus a Traefik `Middleware`). On another controller, change
   those two parts.
@@ -144,21 +152,18 @@ kubectl -n argocd get applicationsets,applications
 
 Every Application should end up **Synced / Healthy**: the three layer
 Applications `core`, `tools` and `apps`, and inside them each app plus its
-`<app>-namespace`.
-
-## 9. Back up the Sealed Secrets key
-
-Do this once `sealed-secrets` is Healthy, and keep the file **off the
-cluster** and out of Git:
+`<app>-namespace`. Then check the secrets:
 
 ```bash
-kubectl -n sealed-secrets get secret -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml > sealed-secrets-key.yaml
+kubectl get clustersecretstore bitwarden        # READY True = Bitwarden reachable, token OK
+kubectl get externalsecret -A                   # STATUS SecretSynced
 ```
 
 ## Adding an app
 
 1. Add `k8s/apps/<name>/`: manifests + `kustomization.yaml`, with no
-   Namespace and no plain secrets.
+   Namespace and no plain secrets. Secrets go in Bitwarden (`<name>-<what>`)
+   plus an `external-secret.yaml` (copy OpenTodo's).
 2. Add `argocd/app-of-apps/apps/<name>.yaml`: copy `opentodo.yaml` and
    change the name, path and onboarding `name`.
 3. List it in `argocd/app-of-apps/apps/kustomization.yaml`, then commit and
@@ -171,6 +176,7 @@ Tools work the same way, under `tools/`.
 | Symptom | Check |
 | --- | --- |
 | App `Unknown` / repo error | Pushed to `main`? `kubectl -n argocd logs deploy/argocd-repo-server` |
-| App `Progressing` forever | A missing secret or data dir (step 7): `kubectl -n <app> get pods,events` |
+| App `Progressing` forever | A missing data dir (step 7) or Secret: `kubectl -n <app> get pods,events,externalsecret` |
+| `ClusterSecretStore` not Ready | Token (step 4), or the org/project IDs: `kubectl describe clustersecretstore bitwarden`, `kubectl -n external-secrets logs deploy/bitwarden-sdk-server` |
 | No TLS certificate | DNS points at the ingress? `kubectl -n <app> get certificate,challenge` |
 | "CRD not found" on first sync | Usually fixes itself through retries once cert-manager is Healthy |

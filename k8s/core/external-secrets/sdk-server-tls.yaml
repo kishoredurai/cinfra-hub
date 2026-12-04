@@ -1,0 +1,33 @@
+# TLS for the Bitwarden SDK server (it only serves HTTPS). Purely in-cluster,
+# so a self-signed certificate is enough; ESO trusts it via the Secret's
+# ca.crt (ClusterSecretStore caProvider). Long-lived on purpose: the SDK
+# server reads the files at start, so a rotated cert would need a restart.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: bitwarden-sdk-selfsigned
+  namespace: external-secrets
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: bitwarden-sdk-server
+  namespace: external-secrets
+spec:
+  secretName: bitwarden-tls-certs # the name the SDK server chart mounts
+  duration: 87600h                # 10 years
+  renewBefore: 720h
+  commonName: bitwarden-sdk-server.external-secrets.svc.cluster.local
+  dnsNames:
+    - bitwarden-sdk-server
+    - bitwarden-sdk-server.external-secrets
+    - bitwarden-sdk-server.external-secrets.svc
+    - bitwarden-sdk-server.external-secrets.svc.cluster.local
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    kind: Issuer
+    name: bitwarden-sdk-selfsigned
