@@ -14,7 +14,7 @@ ingress_ports         = ["22", "80", "443"]
 # SSH only from my IP (its own rule). This network uses a different
 # outbound IP per protocol (SSH .84, web .82, DNS .81) — the address SSH
 # actually uses is what the VM sees: ssh <vm> 'echo ${SSH_CLIENT%% *}'
-ssh_source_ranges = ["103.184.107.64/27"]
+ssh_source_ranges = ["103.184.107.64/27"] # this network rotates its outbound IP within .64–.95 (seen: .72 .77 .79 .81 .82 .84)
 
 # 2 vCPU / 8 GB RAM, 250 GB disk, latest Ubuntu LTS (26.04). Not free tier
 # (that's e2-micro + 30 GB pd-standard only).

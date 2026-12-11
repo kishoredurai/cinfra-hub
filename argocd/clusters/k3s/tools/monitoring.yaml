@@ -111,6 +111,14 @@ spec:
               resources:
                 requests:
                   storage: 10Gi
+        vmagent:
+          spec:
+            # Ubuntu 26.04 (AppArmor 5): containerd's default profile denies a
+            # container signalling itself, and vmagent's /-/reload sends itself
+            # SIGHUP -> FATAL "cannot send SIGHUP to itself: permission denied".
+            securityContext:
+              appArmorProfile:
+                type: Unconfined
         alertmanager:
           enabled: false
         vmalert:
