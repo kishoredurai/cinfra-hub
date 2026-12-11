@@ -10,3 +10,4 @@ kind: Kustomization
 
 resources:
   - beszel.yaml # Beszel monitoring hub
+  - monitoring.yaml # VictoriaMetrics + Grafana

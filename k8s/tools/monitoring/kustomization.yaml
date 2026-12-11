@@ -1,0 +1,24 @@
+# Extras for the VictoriaMetrics + Grafana stack (the stack itself is a Helm
+# chart, see argocd/app-of-apps/tools/monitoring.yaml). Deployed by
+# Application "monitoring-config" (wave 0, before the chart).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - external-secret.yaml # Grafana admin login from Bitwarden
+  - middleware.yaml      # Traefik HTTP→HTTPS redirect for grafana.kshlab.xyz
+
+# Our own dashboards, loaded by Grafana's dashboard sidecar (label
+# grafana_dashboard: "1"). The sidecar writes each file to
+# /var/lib/grafana/dashboards/default/<file name>, so names must stay fixed:
+# k3s-overview.json is Grafana's HOME dashboard (grafana.ini
+# dashboards.default_home_dashboard_path in argocd/app-of-apps/tools/monitoring.yaml).
+configMapGenerator:
+  - name: grafana-dashboard-k3s-overview
+    namespace: monitoring
+    files:
+      - dashboards/k3s-overview.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"

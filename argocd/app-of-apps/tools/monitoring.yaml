@@ -1,0 +1,174 @@
+# Monitoring: VictoriaMetrics k8s stack + Grafana (tools). Part of Application
+# "tools" (built from tools/kustomization.yaml):
+#   1. AppProject  monitoring            (wave -2)
+#   2. Application monitoring-namespace  (wave -1)  argocd-onboarding chart
+#   3. Application monitoring-config     (wave  0)  k8s/tools/monitoring:
+#                                                   Grafana admin (Bitwarden/ESO), HTTPS redirect,
+#                                                   "K3s Overview" home dashboard
+#   4. Application victoria-metrics      (wave  1)  Helm victoria-metrics-k8s-stack 0.100.1:
+#                                                   VM operator, VMSingle (30d), vmagent,
+#                                                   kube-state-metrics, node-exporter, Grafana
+#                                                   (+ default dashboards) at grafana.kshlab.xyz
+# Manual sync: sync 2 → 3 → 4 (README "Sync policy").
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: monitoring
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  description: VictoriaMetrics + Grafana monitoring stack (tools)
+  sourceRepos:
+    - https://github.com/kishoredurai/cinfra-hub.git
+    - https://victoriametrics.github.io/helm-charts # Grafana etc. are packaged inside the chart
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: monitoring
+    - server: https://kubernetes.default.svc
+      namespace: kube-system # scrape Services for kube-system components
+  clusterResourceWhitelist: # Namespace, CRDs, ClusterRoles/Bindings
+    - group: "*"
+      kind: "*"
+---
+# 2. Namespace "monitoring" from the argocd-onboarding chart, before the
+#    app. Manual sync, and protect: true (Argo CD never deletes it).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring-namespace
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  project: monitoring
+  source:
+    repoURL: https://github.com/kishoredurai/cinfra-hub.git
+    targetRevision: main
+    path: k8s/charts/argocd-onboarding
+    helm:
+      releaseName: monitoring-namespace
+      valuesObject:
+        namespaces:
+          - name: monitoring
+            layer: tools
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring # must match the AppProject's allowed destination (Namespace itself is cluster-scoped)
+---
+# 3. Grafana admin Secret (ESO) + Traefik redirect, before the chart.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring-config
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: monitoring
+  source:
+    repoURL: https://github.com/kishoredurai/cinfra-hub.git
+    targetRevision: main
+    path: k8s/tools/monitoring
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    retry:
+      limit: 5
+      backoff: { duration: 15s, factor: 2, maxDuration: 3m }
+---
+# 4. VictoriaMetrics k8s stack. Tuned for a single-node k3s:
+#    - scheduler / controller-manager / etcd scraping off (embedded in k3s)
+#    - Alertmanager + vmalert + default alert rules off for now (lighter;
+#      turn on later with a notifier, e.g. ntfy)
+#    - operator admission webhook off (its self-generated cert would show as
+#      permanent drift in Argo CD)
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: victoria-metrics
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: monitoring
+  source:
+    repoURL: https://victoriametrics.github.io/helm-charts
+    chart: victoria-metrics-k8s-stack
+    targetRevision: 0.100.1
+    helm:
+      releaseName: victoria-metrics
+      valuesObject:
+        argocdReleaseOverride: victoria-metrics # = this Application's name; needed under Argo CD
+        victoria-metrics-operator:
+          admissionWebhooks:
+            enabled: false
+        vmsingle:
+          spec:
+            retentionPeriod: 30d
+            storage:
+              resources:
+                requests:
+                  storage: 10Gi
+        alertmanager:
+          enabled: false
+        vmalert:
+          enabled: false
+        defaultRules:
+          enabled: false
+        # Kubernetes dashboards are off by default in 0.100.x; turn on the ones
+        # that make sense for a single-node k3s (the sync job downloads them).
+        defaultDashboards:
+          dashboards:
+            k8s-resources-cluster: { enabled: true }
+            k8s-resources-namespace: { enabled: true }
+            k8s-resources-node: { enabled: true }
+            k8s-resources-nodes-overview: { enabled: true }
+            k8s-resources-pod: { enabled: true }
+            k8s-resources-workload: { enabled: true }
+            k8s-resources-workloads-namespace: { enabled: true }
+            persistentvolumesusage: { enabled: true }
+        kubeControllerManager:
+          enabled: false
+        kubeScheduler:
+          enabled: false
+        kubeEtcd:
+          enabled: false
+        grafana:
+          enabled: true
+          admin:
+            existingSecret: grafana-admin # from monitoring-config (Bitwarden)
+            userKey: admin-user
+            passwordKey: admin-password
+          grafana.ini:
+            server:
+              root_url: https://grafana.kshlab.xyz
+            dashboards:
+              # "K3s Overview" (k8s/tools/monitoring/dashboards/k3s-overview.json),
+              # written here by the dashboard sidecar.
+              default_home_dashboard_path: /var/lib/grafana/dashboards/default/k3s-overview.json
+          persistence:
+            enabled: true # keep users/prefs across restarts (k3s local-path)
+            size: 2Gi
+          ingress:
+            enabled: true
+            ingressClassName: traefik
+            annotations:
+              cert-manager.io/cluster-issuer: letsencrypt
+              traefik.ingress.kubernetes.io/router.middlewares: monitoring-redirect-https@kubernetescrd
+            hosts:
+              - grafana.kshlab.xyz
+            tls:
+              - secretName: grafana-tls
+                hosts:
+                  - grafana.kshlab.xyz
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true # the operator's CRDs are too big for client-side apply
+    retry:
+      limit: 5
+      backoff: { duration: 15s, factor: 2, maxDuration: 3m }
