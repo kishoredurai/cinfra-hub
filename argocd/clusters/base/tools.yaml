@@ -1,14 +1,16 @@
 # ApplicationSet "tools": shared tools (Beszel; later Grafana, Vault, Karpenter, ...).
 #
-# Generates ONE Application, "tools", for the folder argocd/app-of-apps/tools/.
+# Generates ONE Application, "tools", for the folder argocd/clusters/<cluster>/tools/
+# (the cluster's kustomization.yaml patches the CLUSTER placeholder below).
 # Argo CD builds that folder's kustomization.yaml, so the kustomization is
 # the single list of what's in this layer: each listed file holds one app's
 # AppProject, namespace Application and Application(s). Sync waves apply
 # across the whole layer: every AppProject (-2), then every namespace (-1),
 # then the apps (0, then 1 …).
 #
-# Add to this layer: create <name>.yaml in ../tools/ (copy an existing one),
-# list it in ../tools/kustomization.yaml, and push. No change to this file.
+# Add to this layer: create <name>.yaml in argocd/clusters/<cluster>/tools/
+# (copy an existing one), list it in that folder's kustomization.yaml, and push.
+# No change to this file.
 #
 # Project "default": this Application only creates Argo CD objects
 # (AppProjects, Applications) in argocd; the workloads run under each
@@ -29,7 +31,7 @@ spec:
         repoURL: https://github.com/kishoredurai/cinfra-hub.git
         revision: main
         directories:
-          - path: argocd/app-of-apps/tools
+          - path: argocd/clusters/CLUSTER/tools # patched per cluster (argocd/clusters/<cluster>/kustomization.yaml)
   syncPolicy:
     preserveResourcesOnDeletion: true
   template:
@@ -41,7 +43,7 @@ spec:
       source:
         repoURL: https://github.com/kishoredurai/cinfra-hub.git
         targetRevision: main
-        path: "{{ .path.path }}" # kustomize: ../tools/kustomization.yaml
+        path: "{{ .path.path }}" # kustomize: argocd/clusters/<cluster>/tools/kustomization.yaml
       destination:
         server: https://kubernetes.default.svc
         namespace: argocd

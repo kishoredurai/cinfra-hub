@@ -1,5 +1,5 @@
 # Let's Encrypt ClusterIssuer, shared by every app's Ingress. Deployed by
-# Argo CD: Application "cluster-issuer" in argocd/app-of-apps/core/cert-manager.yaml
+# Argo CD: Application "cluster-issuer" in argocd/clusters/k3s/core/cert-manager.yaml
 # (wave 1, after cert-manager is Healthy).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization

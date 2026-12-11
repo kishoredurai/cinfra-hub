@@ -1,6 +1,6 @@
 # Glance dashboard. Needs core (Traefik, cert-manager, the "letsencrypt"
 # ClusterIssuer, External Secrets). Deployed by Argo CD: Application
-# "glance", defined in argocd/app-of-apps/apps/glance.yaml (manual sync).
+# "glance", defined in argocd/clusters/k3s/apps/glance.yaml (manual sync).
 #
 # The login comes from Bitwarden via external-secret.yaml — no secret values
 # in Git.

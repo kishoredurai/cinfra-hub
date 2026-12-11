@@ -7,7 +7,7 @@ connect **out** to the hub over WebSocket; install them with
 
 | File | What |
 | --- | --- |
-| `kustomization.yaml` | `beszel.yaml`. Deployed by Argo CD as app `beszel` (defined in [`argocd/app-of-apps/tools/beszel.yaml`](../../../argocd/README.md)) |
+| `kustomization.yaml` | `beszel.yaml`. Deployed by Argo CD as app `beszel` (defined in [`argocd/clusters/k3s/tools/beszel.yaml`](../../../argocd/README.md)) |
 | `beszel.yaml` | Namespace, Deployment (`henrygd/beszel:0.21.2`), Service, Ingress with TLS |
 | `external-secret.yaml` | `beszel-secrets` from Bitwarden (ESO): `beszel-user-email`, `beszel-user-password` (first admin login) |
 

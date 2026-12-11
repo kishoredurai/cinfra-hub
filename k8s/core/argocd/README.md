@@ -32,7 +32,7 @@ Always apply **server-side**: Argo CD's CRDs are too large for plain
 `kubectl apply -k`, which fails on them.
 
 **k3s** (`gemini-vm`). [`../../../config/k3s/install.sh`](../../../config/k3s/README.md) does this for you; after
-that Argo CD manages itself (`argocd/app-of-apps/core/argocd.yaml`). The base has no Namespace: create `argocd` first
+that Argo CD manages itself (`argocd/clusters/k3s/core/argocd.yaml`). The base has no Namespace: create `argocd` first
 (`kubectl create namespace argocd`); afterwards the argocd-namespace Application manages it. By hand, on the VM:
 ```bash
 cd ~/cinfra-hub/k8s/core/argocd

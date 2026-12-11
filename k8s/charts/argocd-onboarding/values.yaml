@@ -1,5 +1,5 @@
 # argocd-onboarding values. Every <app>-namespace Application in
-# argocd/app-of-apps/<layer>/<app>.yaml sets these with helm.valuesObject.
+# argocd/clusters/<cluster>/<layer>/<app>.yaml sets these with helm.valuesObject.
 
 # Namespaces to create (usually one per app). Each entry:
 #   name:        required, a DNS-1123 label (e.g. opentodo)

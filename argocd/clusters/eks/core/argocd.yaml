@@ -1,0 +1,72 @@
+# Argo CD on EKS (core). Part of Application "core" (built from core/kustomization.yaml) by the "core"
+# ApplicationSet (argocd/clusters/base/core.yaml); it applies these three objects in order:
+#   1. AppProject  argocd            (wave -2)
+#   2. Application argocd-namespace  (wave -1)  chart k8s/charts/argocd-onboarding
+#   3. Application argocd            (wave  0)  k8s/core/argocd/overlays/eks-argocd
+#
+# Argo CD manages itself (manual sync: review the diff, then Sync);
+# server-side apply because its CRDs are too big for client-side apply.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: argocd
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  description: Argo CD itself
+  sourceRepos:
+    - https://github.com/kishoredurai/cinfra-hub.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: argocd
+  clusterResourceWhitelist: # Namespace, CRDs, ClusterRoles/Bindings
+    - group: "*"
+      kind: "*"
+---
+# 2. Namespace "argocd" from the argocd-onboarding chart (k8s/charts/
+#    argocd-onboarding), before the app. manual sync, and protect: true
+#    (Argo CD never deletes it).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd-namespace
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  project: argocd
+  source:
+    repoURL: https://github.com/kishoredurai/cinfra-hub.git
+    targetRevision: main
+    path: k8s/charts/argocd-onboarding
+    helm:
+      releaseName: argocd-namespace
+      valuesObject:
+        namespaces:
+          - name: argocd
+            layer: core
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd # must match the AppProject's allowed destination (Namespace itself is cluster-scoped)
+---
+# 3. Argo CD from k8s/core/argocd (k3s overlay).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: argocd
+  source:
+    repoURL: https://github.com/kishoredurai/cinfra-hub.git
+    targetRevision: main
+    path: k8s/core/argocd/overlays/eks-argocd # fill in its CHANGE-ME values first
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true

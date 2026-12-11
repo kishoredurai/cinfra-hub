@@ -1,5 +1,5 @@
 # Beszel hub. Needs core (Traefik, cert-manager, issuer). Deployed by
-# Argo CD: Application "beszel", defined in argocd/app-of-apps/tools/beszel.yaml.
+# Argo CD: Application "beszel", defined in argocd/clusters/k3s/tools/beszel.yaml.
 #
 # The secret "beszel-secrets" (first admin login) comes from Bitwarden
 # Secrets Manager via external-secret.yaml (External Secrets Operator).

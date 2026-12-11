@@ -1,6 +1,6 @@
 # OpenTodo app. Needs core (Traefik, cert-manager, the "letsencrypt"
 # ClusterIssuer). Deployed by Argo CD: Application "opentodo", defined in
-# argocd/app-of-apps/apps/opentodo.yaml.
+# argocd/clusters/k3s/apps/opentodo.yaml.
 #
 # The secret "opentodo-secrets" comes from Bitwarden Secrets Manager via
 # external-secret.yaml (External Secrets Operator) — no secret values in Git.

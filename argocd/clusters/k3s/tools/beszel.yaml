@@ -1,5 +1,5 @@
 # Beszel monitoring hub (tools). Part of Application "tools" (built from tools/kustomization.yaml) by the
-# "tools" ApplicationSet (../base/tools.yaml):
+# "tools" ApplicationSet (argocd/clusters/base/tools.yaml):
 #   1. AppProject  beszel            (wave -2)  only namespace "beszel"; cluster-scoped: Namespace only
 #   2. Application beszel-namespace  (wave -1)  chart k8s/charts/argocd-onboarding
 #   3. Application beszel            (wave  0)  k8s/tools/beszel

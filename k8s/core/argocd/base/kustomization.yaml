@@ -9,7 +9,7 @@ kind: Kustomization
 namespace: argocd
 
 # No Namespace here: "argocd" is created by the argocd-namespace Application
-# (argocd-onboarding chart, argocd/app-of-apps/core/argocd.yaml); bootstrap
+# (argocd-onboarding chart, argocd/clusters/k3s/core/argocd.yaml); bootstrap
 # creates it before the first apply.
 resources:
   - https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.4/manifests/install.yaml

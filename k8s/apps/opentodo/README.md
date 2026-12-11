@@ -6,7 +6,7 @@ with daily encrypted backups to GCS.
 
 | File | What |
 | --- | --- |
-| `kustomization.yaml` | The manifests below. Deployed by Argo CD as app `opentodo` (defined in [`argocd/app-of-apps/apps/opentodo.yaml`](../../../argocd/README.md)) |
+| `kustomization.yaml` | The manifests below. Deployed by Argo CD as app `opentodo` (defined in [`argocd/clusters/k3s/apps/opentodo.yaml`](../../../argocd/README.md)) |
 | `opentodo.yaml` | Namespace, config, Deployment, Service, Ingress for `todo.kshlab.xyz` |
 | `backup-cronjob.yaml` | Daily copy of backup archives to GCS |
 | `external-secret.yaml` | `opentodo-secrets` from Bitwarden (ESO): `opentodo-setup-token`, `opentodo-backup-passphrase` |

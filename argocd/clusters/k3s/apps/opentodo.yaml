@@ -1,5 +1,5 @@
 # OpenTodo (apps). Part of Application "apps" (built from apps/kustomization.yaml) by the
-# "apps" ApplicationSet (../base/apps.yaml):
+# "apps" ApplicationSet (argocd/clusters/base/apps.yaml):
 #   1. AppProject  opentodo            (wave -2)  only namespace "opentodo"; cluster-scoped: Namespace only
 #   2. Application opentodo-namespace  (wave -1)  chart k8s/charts/argocd-onboarding
 #   3. Application opentodo            (wave  0)  k8s/apps/opentodo

@@ -1,0 +1,11 @@
+# Shared ApplicationSets for every cluster: core, tools, apps. Not used on
+# its own: each cluster's kustomization.yaml (argocd/clusters/<cluster>/)
+# includes this base and patches the CLUSTER placeholder in each generator
+# path, so a cluster deploys only the app files in its own folders.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - core.yaml  # → argocd/clusters/<cluster>/core
+  - tools.yaml # → argocd/clusters/<cluster>/tools
+  - apps.yaml  # → argocd/clusters/<cluster>/apps

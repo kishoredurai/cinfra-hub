@@ -1,0 +1,11 @@
+# Core layer of the EKS cluster: each listed file = AppProject + namespace
+# Application + Application(s). Deployed by Application "core" (ApplicationSet
+# "core" in argocd/clusters/base, pointed here by ../kustomization.yaml).
+#   kubectl kustomize argocd/clusters/eks/core
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - argocd.yaml           # Argo CD itself (eks-argocd overlay: ALB + ACM)
+  - cert-manager.yaml     # cert-manager (for ESO's internal TLS; no Let's Encrypt issuer)
+  - external-secrets.yaml # External Secrets Operator + Bitwarden store

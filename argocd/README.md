@@ -3,31 +3,45 @@
 **Setting it up?** Follow [SETUP.md](SETUP.md). This page explains the structure.
 
 ```
-root  (argocd/root.yaml, the only thing applied by hand)
- └─▶ app-of-apps/base/              kustomization: 3 ApplicationSets
-      ├─▶ ApplicationSet core  (wave -1) ─▶ Application core  ─▶ core/kustomization.yaml
-      │        argocd.yaml · cert-manager.yaml · external-secrets.yaml
-      ├─▶ ApplicationSet tools (wave  1) ─▶ Application tools ─▶ tools/kustomization.yaml
-      │        beszel.yaml
-      └─▶ ApplicationSet apps  (wave  2) ─▶ Application apps  ─▶ apps/kustomization.yaml
-               opentodo.yaml
-   each file ─▶ AppProject <name> + Application <name>-namespace + Application <name>
+argocd/
+├── README.md  SETUP.md
+└── clusters/
+    ├── base/                      # shared by every cluster (not a cluster itself)
+    │   ├── kustomization.yaml
+    │   └── core.yaml  tools.yaml  apps.yaml # ApplicationSets → argocd/clusters/CLUSTER/<layer>
+    ├── k3s/                       # gemini-vm (GCP)
+    │   ├── root.yaml              # applied by hand → path argocd/clusters/k3s
+    │   ├── kustomization.yaml     # resources: ../base  +  patches: CLUSTER → k3s
+    │   ├── core/   kustomization.yaml  argocd.yaml  cert-manager.yaml  external-secrets.yaml
+    │   ├── tools/  kustomization.yaml  beszel.yaml  monitoring.yaml
+    │   └── apps/   kustomization.yaml  opentodo.yaml  glance.yaml
+    └── eks/                       # AWS EKS (tofu/live/aws)
+        ├── root.yaml              # applied by hand → path argocd/clusters/eks
+        ├── kustomization.yaml     # resources: ../base  +  patches: CLUSTER → eks
+        ├── core/   kustomization.yaml  argocd.yaml (eks-argocd overlay)  cert-manager.yaml  external-secrets.yaml
+        ├── tools/  kustomization.yaml  (empty)
+        └── apps/   kustomization.yaml  (empty — EKS-only apps go here)
 ```
 
 ```
-argocd/
-├── root.yaml                # → path argocd/app-of-apps/base
-├── README.md
-└── app-of-apps/
-    ├── base/                # what root syncs
-    │   ├── kustomization.yaml   # → core.yaml, tools.yaml, apps.yaml
-    │   ├── core.yaml            # ApplicationSet → Application "core"  (folder ../core)
-    │   ├── tools.yaml           # ApplicationSet → Application "tools" (folder ../tools)
-    │   └── apps.yaml            # ApplicationSet → Application "apps"  (folder ../apps)
-    ├── core/   kustomization.yaml  argocd.yaml  cert-manager.yaml  external-secrets.yaml
-    ├── tools/  kustomization.yaml  beszel.yaml
-    └── apps/   kustomization.yaml  opentodo.yaml
+root (clusters/<cluster>/root.yaml)
+ └─▶ clusters/<cluster>/kustomization.yaml  = argocd/clusters/base ApplicationSets, pointed at this cluster
+      ├─▶ ApplicationSet core  (wave -1) ─▶ Application core  ─▶ clusters/<cluster>/core/kustomization.yaml
+      ├─▶ ApplicationSet tools (wave  1) ─▶ Application tools ─▶ clusters/<cluster>/tools/kustomization.yaml
+      └─▶ ApplicationSet apps  (wave  2) ─▶ Application apps  ─▶ clusters/<cluster>/apps/kustomization.yaml
+   each app file ─▶ AppProject <name> + Application <name>-namespace + Application <name>
 ```
+
+**Each cluster runs only its own app files.** The ApplicationSets are
+shared (`clusters/base/`), and each cluster's `kustomization.yaml` includes
+them (`resources: ../base`) and **patches** their paths to its own
+folders. The manifests in `k8s/` are shared too. A cluster's app file picks
+what it uses: for example, `k3s` deploys Argo CD with the `k3s-argocd`
+overlay (Traefik + Let's Encrypt), and `eks` with `eks-argocd` (ALB + ACM).
+
+**New cluster:** copy `clusters/eks/` to `clusters/<name>/`, change
+`eks` → `<name>` in its `kustomization.yaml` patches and `root.yaml`, adjust its app
+files, push, and apply its `root.yaml` on that cluster.
 
 Source: `github.com/kishoredurai/cinfra-hub`, branch `main`. Argo CD only
 sees what's pushed there.
@@ -105,7 +119,7 @@ under each app file's restricted project.
 One commit:
 1. `k8s/<apps|tools>/<name>/` with a `kustomization.yaml` (no Namespace, no
    plain secrets);
-2. `argocd/app-of-apps/<apps|tools>/<name>.yaml` (copy `apps/opentodo.yaml`,
+2. `argocd/clusters/<cluster>/<apps|tools>/<name>.yaml` (copy `apps/opentodo.yaml`,
    then replace the name, path and the onboarding values `name`/`layer`),
    and list it in that folder's `kustomization.yaml`.
 
@@ -132,7 +146,7 @@ Bitwarden project cinfra-hub ──(read-only machine-account token)──▶ ES
 
 | Piece | Where |
 | --- | --- |
-| ESO + Bitwarden SDK server (Helm) | `app-of-apps/core/external-secrets.yaml` |
+| ESO + Bitwarden SDK server (Helm) | `clusters/<cluster>/core/external-secrets.yaml` |
 | SDK-server TLS + `ClusterSecretStore` "bitwarden" | `k8s/core/external-secrets/` (fill in `organizationID` / `projectID`) |
 | The access token: **the only secret not in Bitwarden or Git** | Secret `external-secrets/bitwarden-access-token` (key `token`), created by `config/k3s/install.sh` |
 | One `ExternalSecret` per app | e.g. `k8s/apps/opentodo/external-secret.yaml` |

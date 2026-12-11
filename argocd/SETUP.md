@@ -78,7 +78,7 @@ on it for the certificate.
 in two places. Change the Ingress `host` / `tls.hosts` in `k3s-argocd.yaml`
 and the `url` in its `kustomization.yaml`.
 
-Set the same overlay in `argocd/app-of-apps/core/argocd.yaml` (`path:`), so
+Set the same overlay in `argocd/clusters/k3s/core/argocd.yaml` (`path:`), so
 Argo CD manages itself with it. Commit and push.
 
 ## 3. Install Argo CD
@@ -108,11 +108,11 @@ unset BWS_TOKEN
 ## 5. Apply the root
 
 ```bash
-kubectl apply -f argocd/root.yaml
+kubectl apply -f argocd/clusters/<cluster>/root.yaml     # k3s | eks
 ```
 
 From here Argo CD deploys everything else from Git:
-`root → app-of-apps/base → ApplicationSets core, tools, apps → the apps`.
+`root → argocd/clusters/<cluster> → ApplicationSets core, tools, apps → that cluster's apps`.
 
 ## 6. Log in
 
@@ -168,9 +168,9 @@ kubectl get externalsecret -A                   # STATUS SecretSynced
 1. Add `k8s/apps/<name>/`: manifests + `kustomization.yaml`, with no
    Namespace and no plain secrets. Secrets go in Bitwarden (`<name>-<what>`)
    plus an `external-secret.yaml` (copy OpenTodo's).
-2. Add `argocd/app-of-apps/apps/<name>.yaml`: copy `opentodo.yaml` and
+2. Add `argocd/clusters/k3s/apps/<name>.yaml`: copy `opentodo.yaml` and
    change the name, path and onboarding `name`.
-3. List it in `argocd/app-of-apps/apps/kustomization.yaml`, then commit and
+3. List it in `argocd/clusters/k3s/apps/kustomization.yaml`, then commit and
    push.
 
 Tools work the same way, under `tools/`.

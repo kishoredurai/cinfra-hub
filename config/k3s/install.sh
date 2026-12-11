@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Bootstraps a single-node k3s cluster for GitOps: installs k3s, installs
-# Argo CD, then applies the root (argocd/root.yaml). From then on Argo
+# Argo CD, then applies the root (argocd/clusters/k3s/root.yaml). From then on Argo
 # CD deploys everything else from Git (cert-manager, External Secrets, the
 # Let's Encrypt issuer, Argo CD itself, and every app).
 #
@@ -18,7 +18,7 @@ K3S_CHANNEL="${K3S_CHANNEL:-stable}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$HERE/../.." && pwd)"
 ARGOCD_OVERLAY="$REPO_ROOT/k8s/core/argocd/overlays/k3s-argocd"
-ROOT_APP="$REPO_ROOT/argocd/root.yaml"
+ROOT_APP="$REPO_ROOT/argocd/clusters/k3s/root.yaml"
 
 [[ $EUID -eq 0 ]] || { echo "run as root: sudo $0" >&2; exit 1; }
 [[ -f "$ROOT_APP" && -d "$ARGOCD_OVERLAY" ]] \

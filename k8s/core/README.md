@@ -1,7 +1,7 @@
 # Core
 
 What the cluster needs to work. Each component has its own file in
-[`../../argocd/app-of-apps/core/`](../../argocd/README.md) (its AppProject, namespace and Application),
+[`../../argocd/clusters/k3s/core/`](../../argocd/README.md) (its AppProject, namespace and Application),
 turned into an Application by the "core" ApplicationSet.
 
 | Component | Source | Notes |

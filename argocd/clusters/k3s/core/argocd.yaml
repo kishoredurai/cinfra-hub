@@ -1,5 +1,5 @@
 # Argo CD (core). Part of Application "core" (built from core/kustomization.yaml) by the "core"
-# ApplicationSet (../base/core.yaml); it applies these three objects in order:
+# ApplicationSet (argocd/clusters/base/core.yaml); it applies these three objects in order:
 #   1. AppProject  argocd            (wave -2)
 #   2. Application argocd-namespace  (wave -1)  chart k8s/charts/argocd-onboarding
 #   3. Application argocd            (wave  0)  k8s/core/argocd/overlays/k3s-argocd

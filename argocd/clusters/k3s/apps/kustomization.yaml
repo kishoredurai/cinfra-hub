@@ -1,8 +1,8 @@
 # Every app file in the "apps" layer (each = AppProject + namespace
 # Application + Application). Lets the whole layer be built/checked at once:
-#   kubectl kustomize argocd/app-of-apps/apps
+#   kubectl kustomize argocd/clusters/k3s/apps
 #
-# This IS what Argo CD deploys: the "apps" ApplicationSet (../base/apps.yaml)
+# This IS what Argo CD deploys: the "apps" ApplicationSet (argocd/clusters/base/apps.yaml)
 # creates Application "apps" from this folder, built from this kustomization.
 # A file only gets deployed if it is listed below.
 apiVersion: kustomize.config.k8s.io/v1beta1

@@ -17,7 +17,7 @@ cinfra-hub/
 ├── config/              # host-level setup
 │   ├── k3s/               # install.sh: k3s + Argo CD + root (the only manual cluster step)
 │   └── servers/           # per-server installs (Beszel agent)
-├── argocd/                # GitOps: root.yaml → app-of-apps/ (3 ApplicationSets) → one file per app
+├── argocd/                # GitOps: clusters/base (shared ApplicationSets) + clusters/<k3s|eks>/ (root + patches + app files)
 ```
 
 ## Order on a new setup
@@ -29,7 +29,7 @@ Step by step for the cluster: [argocd/SETUP.md](argocd/SETUP.md).
 2. **DNS** at Porkbun: point `*.kshlab.xyz` (or each host) at the VM's IP.
 3. **Cluster + GitOps**: [`config/k3s/`](config/k3s/README.md).
    `sudo ./install.sh` on the VM installs k3s and Argo CD, then hands over to
-   [`argocd/root.yaml`](argocd/README.md).
+   [`argocd/clusters/k3s/root.yaml`](argocd/README.md).
 4. Argo CD deploys the rest from `main`, in three layers: **core**
    (cert-manager, External Secrets, the Let's Encrypt issuer, Argo CD itself),
    then **tools** (every folder in `k8s/tools/`), then **apps** (every
@@ -47,6 +47,6 @@ Step by step for the cluster: [argocd/SETUP.md](argocd/SETUP.md).
   syncs. `kubectl apply` by hand is only for bootstrap and emergencies.
 - **New app or tool:** in one commit, add
   - `k8s/<apps|tools>/<name>/` with a `kustomization.yaml` (no Namespace, no plain secrets);
-  - `argocd/app-of-apps/<apps|tools>/<name>.yaml` (copy an existing one: AppProject + namespace Application using the argocd-onboarding chart + Application), listed in that folder's `kustomization.yaml`.
+  - `argocd/clusters/<cluster>/<apps|tools>/<name>.yaml` (copy an existing one: AppProject + namespace Application using the argocd-onboarding chart + Application), listed in that folder's `kustomization.yaml`.
 
   Then push. That layer's ApplicationSet picks up the new file.

@@ -1,0 +1,9 @@
+# tools layer of the EKS cluster — empty for now. Add an app: create <name>.yaml
+# here (copy one from ../../k3s/tools/ and adapt it: EKS uses the ALB ingress
+# class + ACM certificates, not Traefik/Let's Encrypt, and PVCs on EBS instead
+# of hostPath), then list it below.
+#   kubectl kustomize argocd/clusters/eks/tools
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources: []

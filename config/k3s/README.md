@@ -8,7 +8,7 @@ only manual Kubernetes step:
 2. asks for the **Bitwarden access token** (read-only machine account) and
    stores it, so External Secrets can fetch every app secret;
 3. installs **Argo CD** from [`../../k8s/core/argocd/overlays/k3s-argocd`](../../k8s/core/argocd/README.md);
-4. applies the **app of apps**, [`../../argocd/root.yaml`](../../argocd/README.md).
+4. applies the **app of apps**, [`../../argocd/clusters/k3s/root.yaml`](../../argocd/README.md).
 
 After that, Argo CD deploys everything else from Git (`main`).
 

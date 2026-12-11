@@ -4,7 +4,7 @@ Onboards an app onto the cluster for Argo CD. Today it creates the app's
 **namespace(s)**; it's the place to add more per-app setup later (resource
 quotas, limit ranges, network policies, ...).
 
-Every `<app>-namespace` Application in `argocd/app-of-apps/<layer>/<app>.yaml`
+Every `<app>-namespace` Application in `argocd/clusters/<cluster>/<layer>/<app>.yaml`
 deploys this chart **from this repo** (`k8s/charts/argocd-onboarding`), with
 its own values:
 

@@ -1,0 +1,28 @@
+# Root for cluster "k3s" (gemini-vm, GCP): the ONLY Argo CD object applied by hand on
+# that cluster. It syncs argocd/clusters/k3s (kustomization.yaml): the three
+# shared ApplicationSets (core, tools, apps), each reading this cluster's
+# folder and creating one Application per layer, which creates the apps:
+#
+#   root ─▶ clusters/k3s ─▶ ApplicationSet core  ─▶ clusters/k3s/core/*.yaml
+#                        ├▶ ApplicationSet tools ─▶ clusters/k3s/tools/*.yaml
+#                        └▶ ApplicationSet apps  ─▶ clusters/k3s/apps/*.yaml
+#
+#   kubectl apply -f argocd/clusters/k3s/root.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/kishoredurai/cinfra-hub.git
+    targetRevision: main
+    path: argocd/clusters/k3s
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
