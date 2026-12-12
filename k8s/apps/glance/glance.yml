@@ -77,3 +77,149 @@ pages:
             feeds:
               - url: https://kubernetes.io/feed.xml
                 title: Kubernetes blog
+
+  - name: Lab
+    columns:
+      - size: small
+        widgets:
+          - type: weather
+            location: Chennai, India
+            units: metric
+            hour-format: 24h
+          # Time bar (community widget "time-bar"): % of the day/month/year
+          # elapsed, in the container's TZ (glance.yaml). Year assumes 365 days.
+          - type: group
+            widgets:
+              - type: custom-api
+                title: Day
+                body-type: string
+                skip-json-validation: true
+                cache: 1m
+                template: |
+                  {{ $t := now }}
+                  {{ $s := add (mul $t.Hour 3600) (mul $t.Minute 60) | add $t.Second }}
+                  {{ $p := div (mul $s 100.0) 86400 }}
+                  <div style="height: 12px; background: var(--color-widget-background-highlight); border-radius: 10px; overflow: hidden;">
+                    <div style="height: 100%; width: {{ $p }}%; background: linear-gradient(90deg, #ff6b6b, #f8e71c, #7ed6df, #70a1ff);"></div>
+                  </div>
+                  <div class="size-h3 color-highlight" style="margin-top: 6px; text-align: center;">{{ printf "%.1f" $p }}% of the day</div>
+              - type: custom-api
+                title: Month
+                body-type: string
+                skip-json-validation: true
+                cache: 1m
+                template: |
+                  {{ $t := now }}
+                  {{ $m := $t.Month }}
+                  {{ $days := 31 }}
+                  {{ if eq $m 2 }}{{ $days = 28 }}{{ end }}
+                  {{ if or (eq $m 4) (eq $m 6) (eq $m 9) (eq $m 11) }}{{ $days = 30 }}{{ end }}
+                  {{ $s := add (mul $t.Hour 3600) (mul $t.Minute 60) | add $t.Second }}
+                  {{ $p := mul (div (add (sub $t.Day 1) (div $s 86400.0)) $days) 100.0 }}
+                  <div style="height: 12px; background: var(--color-widget-background-highlight); border-radius: 10px; overflow: hidden;">
+                    <div style="height: 100%; width: {{ $p }}%; background: linear-gradient(90deg, #ff6b6b, #f8e71c, #7ed6df, #70a1ff);"></div>
+                  </div>
+                  <div class="size-h3 color-highlight" style="margin-top: 6px; text-align: center;">{{ printf "%.1f" $p }}% of the month</div>
+              - type: custom-api
+                title: Year
+                body-type: string
+                skip-json-validation: true
+                cache: 1m
+                template: |
+                  {{ $t := now }}
+                  {{ $s := add (mul $t.Hour 3600) (mul $t.Minute 60) | add $t.Second }}
+                  {{ $p := div (mul (add (mul (sub $t.YearDay 1) 86400) $s) 100.0) (mul 365 86400) }}
+                  <div style="height: 12px; background: var(--color-widget-background-highlight); border-radius: 10px; overflow: hidden;">
+                    <div style="height: 100%; width: {{ $p }}%; background: linear-gradient(90deg, #ff6b6b, #f8e71c, #7ed6df, #70a1ff);"></div>
+                  </div>
+                  <div class="size-h3 color-highlight" style="margin-top: 6px; text-align: center;">{{ printf "%.1f" $p }}% of the year</div>
+          - type: bookmarks
+            groups:
+              - title: Services
+                links:
+                  - title: OpenTodo
+                    url: https://todo.kshlab.xyz
+                    icon: si:todoist
+                  - title: Grafana
+                    url: https://grafana.kshlab.xyz
+                    icon: si:grafana
+                  - title: Argo CD
+                    url: https://argocd.kshlab.xyz
+                    icon: si:argo
+                  - title: Beszel
+                    url: https://monitor.kshlab.xyz
+                    icon: si:speedtest
+              - title: Kubernetes
+                links:
+                  - title: Kubernetes docs
+                    url: https://kubernetes.io/docs/
+                    icon: si:kubernetes
+                  - title: k3s docs
+                    url: https://docs.k3s.io
+                    icon: si:k3s
+                  - title: Artifact Hub
+                    url: https://artifacthub.io
+                    icon: si:artifacthub
+
+      - size: full
+        widgets:
+          - type: monitor
+            title: Services
+            cache: 1m
+            sites:
+              - title: OpenTodo
+                url: https://todo.kshlab.xyz
+                icon: si:todoist
+              - title: Grafana
+                url: https://grafana.kshlab.xyz/api/health
+                icon: si:grafana
+              - title: Argo CD
+                url: https://argocd.kshlab.xyz
+                icon: si:argo
+              - title: Beszel
+                url: https://monitor.kshlab.xyz
+                icon: si:speedtest
+          # Embedded YouTube player (change the video/playlist ID in the URL).
+          - type: iframe
+            title: YouTube
+            source: https://www.youtube-nocookie.com/embed/jfKfPfyJRdk
+            height: 360
+          - type: videos
+            style: grid-cards
+            collapse-after-rows: 2
+            channels:
+              - UCR-DXc1voovS8nhAvccRZhg # Jeff Geerling
+              - UCOk-gHyjcWZNj3Br4oxwh0A # Techno Tim
+              - UCdngmbVKX1Tgre699-XLlUA # TechWorld with Nana
+
+      - size: small
+        widgets:
+          - type: group # tabs: homelab | kubernetes | lobsters
+            widgets:
+              - type: rss
+                title: Homelab
+                style: detailed-list
+                limit: 15
+                collapse-after: 5
+                cache: 6h
+                feeds:
+                  - url: https://selfh.st/rss/
+                    title: selfh.st
+                  - url: https://www.jeffgeerling.com/blog.xml
+                    title: Jeff Geerling
+              - type: rss
+                title: Kubernetes
+                style: detailed-list
+                limit: 15
+                collapse-after: 5
+                cache: 6h
+                feeds:
+                  - url: https://kubernetes.io/feed.xml
+                    title: Kubernetes blog
+                  - url: https://www.cncf.io/feed/
+                    title: CNCF
+              - type: lobsters
+                title: Lobsters
+                sort-by: hot
+                limit: 15
+                collapse-after: 5

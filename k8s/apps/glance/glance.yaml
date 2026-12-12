@@ -25,6 +25,9 @@ spec:
           envFrom:
             - secretRef:
                 name: glance-secrets # GLANCE_SECRET_KEY, GLANCE_ADMIN_PASSWORD_HASH
+          env:
+            - name: TZ # clock / time bar
+              value: Asia/Kolkata
           volumeMounts:
             - name: config
               mountPath: /app/config
