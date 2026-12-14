@@ -13,8 +13,11 @@
 #
 # Workflows use it with:   runs-on: k3s-runner
 # A personal account has no org-level runners, so each repo gets its own scale
-# set (copy section 6). The GitHub App must be installed on that repo too; the
-# installation ID stays the same, so one Secret serves all of them.
+# set (copy section 6) in its OWN namespace: the chart names its objects after
+# the scale set name, so two "k3s-runner" sets can't share a namespace. Per repo:
+# a namespace in section 2, a destination in section 1, an ExternalSecret in
+# k8s/tools/github-runner/. The GitHub App must be installed on that repo too;
+# the installation ID stays the same, so the Bitwarden secrets are shared.
 # Each job gets a fresh (ephemeral) runner pod, deleted when the job ends.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
@@ -32,7 +35,9 @@ spec:
     - server: https://kubernetes.default.svc
       namespace: arc-systems # controller
     - server: https://kubernetes.default.svc
-      namespace: arc-runners # listener + runner pods
+      namespace: arc-runners # runner pods: cinfra-hub
+    - server: https://kubernetes.default.svc
+      namespace: arc-runners-dailo # runner pods: Dailo
   clusterResourceWhitelist: # Namespace, CRDs, ClusterRoles/Bindings
     - group: "*"
       kind: "*"
@@ -60,12 +65,14 @@ spec:
             layer: tools
           - name: arc-runners
             layer: tools
+          - name: arc-runners-dailo
+            layer: tools
   destination:
     server: https://kubernetes.default.svc
     namespace: arc-systems # must match the AppProject's allowed destination (Namespace itself is cluster-scoped)
 ---
-# 3. GitHub App credentials (ESO → Secret arc-runners/github-runner-auth),
-#    before the runner scale set that uses them.
+# 3. GitHub App credentials (ESO → Secret github-runner-auth in every runner
+#    namespace), before the runner scale sets that use them.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -167,7 +174,7 @@ spec:
       backoff: { duration: 15s, factor: 2, maxDuration: 3m }
 ---
 # 6. Runner scale set for kishoredurai/Dailo. Same `runs-on: k3s-runner`
-#    label; the Helm release name must differ (it names the objects).
+#    label, so it needs its own namespace (see the header).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -203,7 +210,7 @@ spec:
                   limits: { cpu: "2", memory: 4Gi }
   destination:
     server: https://kubernetes.default.svc
-    namespace: arc-runners
+    namespace: arc-runners-dailo
   syncPolicy:
     syncOptions:
       - ServerSideApply=true
