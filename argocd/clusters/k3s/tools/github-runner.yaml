@@ -7,10 +7,14 @@
 #                                                      GitHub App auth (Bitwarden/ESO)
 #   4. Application arc-controller           (wave  1)  Helm gha-runner-scale-set-controller 0.15.1
 #   5. Application arc-runners              (wave  2)  Helm gha-runner-scale-set 0.15.1:
-#                                                      scale set "k3s-runner" for this repo
-# Manual sync: sync 2 → 3 → 4 → 5 (README "Sync policy").
+#                                                      scale set "k3s-runner" for cinfra-hub
+#   6. Application arc-runners-dailo        (wave  2)  same, for kishoredurai/Dailo
+# Manual sync: sync 2 → 3 → 4 → 5, 6 (README "Sync policy").
 #
 # Workflows use it with:   runs-on: k3s-runner
+# A personal account has no org-level runners, so each repo gets its own scale
+# set (copy section 6). The GitHub App must be installed on that repo too; the
+# installation ID stays the same, so one Secret serves all of them.
 # Each job gets a fresh (ephemeral) runner pod, deleted when the job ends.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
@@ -140,6 +144,51 @@ spec:
         maxRunners: 2
         # Argo CD renders Helm without cluster access, so the chart can't
         # look up the controller's service account: name it explicitly.
+        controllerServiceAccount:
+          namespace: arc-systems
+          name: arc-gha-rs-controller
+        template:
+          spec:
+            containers:
+              - name: runner
+                image: ghcr.io/actions/actions-runner:latest
+                command: ["/home/runner/run.sh"]
+                resources:
+                  requests: { cpu: 250m, memory: 512Mi }
+                  limits: { cpu: "2", memory: 4Gi }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: arc-runners
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff: { duration: 15s, factor: 2, maxDuration: 3m }
+---
+# 6. Runner scale set for kishoredurai/Dailo. Same `runs-on: k3s-runner`
+#    label; the Helm release name must differ (it names the objects).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: arc-runners-dailo
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: github-runner
+  source:
+    repoURL: ghcr.io/actions/actions-runner-controller-charts
+    chart: gha-runner-scale-set
+    targetRevision: 0.15.1
+    helm:
+      releaseName: dailo-runner
+      valuesObject:
+        githubConfigUrl: https://github.com/kishoredurai/Dailo
+        githubConfigSecret: github-runner-auth
+        runnerScaleSetName: k3s-runner # runs-on label (scale set names are per repo)
+        minRunners: 0
+        maxRunners: 2
         controllerServiceAccount:
           namespace: arc-systems
           name: arc-gha-rs-controller

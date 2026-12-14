@@ -86,7 +86,7 @@ sync cluster-issuer; sync external-secrets-config      # after cert-manager / ES
 sync argocd
 # 3. tools, then apps
 sync beszel; sync opentodo
-sync github-runner-config; sync arc-controller; sync arc-runners   # in this order
+sync github-runner-config; sync arc-controller; sync arc-runners; sync arc-runners-dailo   # in this order
 ```
 
 Each `<app>-namespace` must be synced before its app, and the issuer and
