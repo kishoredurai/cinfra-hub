@@ -1,0 +1,8 @@
+# Extras for the GitHub Actions runners (ARC itself is two Helm charts, see
+# argocd/clusters/k3s/tools/github-runner.yaml). Deployed by Application
+# "github-runner-config" (wave 0, before the runner scale set).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - external-secret.yaml # GitHub App credentials from Bitwarden

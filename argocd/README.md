@@ -13,7 +13,7 @@ argocd/
     │   ├── root.yaml              # applied by hand → path argocd/clusters/k3s
     │   ├── kustomization.yaml     # resources: ../base  +  patches: CLUSTER → k3s
     │   ├── core/   kustomization.yaml  argocd.yaml  cert-manager.yaml  external-secrets.yaml
-    │   ├── tools/  kustomization.yaml  beszel.yaml  monitoring.yaml
+    │   ├── tools/  kustomization.yaml  beszel.yaml  monitoring.yaml  github-runner.yaml
     │   └── apps/   kustomization.yaml  opentodo.yaml  glance.yaml
     └── eks/                       # AWS EKS (tofu/live/aws)
         ├── root.yaml              # applied by hand → path argocd/clusters/eks
@@ -79,13 +79,14 @@ Sync in dependency order:
 ```bash
 sync() { kubectl -n argocd patch application "$1" --type merge -p '{"operation":{"sync":{}}}'; }
 # 1. namespaces
-for a in argocd-namespace cert-manager-namespace external-secrets-namespace beszel-namespace opentodo-namespace; do sync $a; done
+for a in argocd-namespace cert-manager-namespace external-secrets-namespace beszel-namespace github-runner-namespace opentodo-namespace; do sync $a; done
 # 2. core components (wait until each is Healthy: kubectl -n argocd get applications)
 sync cert-manager; sync external-secrets
 sync cluster-issuer; sync external-secrets-config      # after cert-manager / ESO are Healthy
 sync argocd
 # 3. tools, then apps
 sync beszel; sync opentodo
+sync github-runner-config; sync arc-controller; sync arc-runners   # in this order
 ```
 
 Each `<app>-namespace` must be synced before its app, and the issuer and
@@ -98,6 +99,7 @@ on failure (`retry` in their file).
 | `core/cert-manager.yaml` | `cert-manager`, `kube-system` (jetstack + this repo) | all (CRDs, webhooks, ClusterIssuer) |
 | `core/external-secrets.yaml` | `external-secrets` (external-secrets charts + this repo) | all (CRDs, webhooks, ClusterSecretStore) |
 | `tools/beszel.yaml` | `beszel` (this repo) | Namespace only |
+| `tools/github-runner.yaml` | `arc-systems`, `arc-runners` (ARC OCI charts + this repo) | all (CRDs, ClusterRoles) |
 | `apps/opentodo.yaml` | `opentodo` (this repo) | Namespace only |
 
 The layer Applications (`core`, `tools`, `apps`) use project `default`,

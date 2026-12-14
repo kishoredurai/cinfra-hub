@@ -11,3 +11,4 @@ kind: Kustomization
 resources:
   - beszel.yaml # Beszel monitoring hub
   - monitoring.yaml # VictoriaMetrics + Grafana
+  - github-runner.yaml # GitHub Actions runners (ARC)

@@ -1,0 +1,163 @@
+# GitHub Actions self-hosted runners: Actions Runner Controller (ARC, GitHub's
+# official charts). Part of Application "tools" (built from tools/kustomization.yaml):
+#   1. AppProject  github-runner            (wave -2)
+#   2. Application github-runner-namespace  (wave -1)  argocd-onboarding chart:
+#                                                      arc-systems + arc-runners
+#   3. Application github-runner-config     (wave  0)  k8s/tools/github-runner:
+#                                                      GitHub App auth (Bitwarden/ESO)
+#   4. Application arc-controller           (wave  1)  Helm gha-runner-scale-set-controller 0.15.1
+#   5. Application arc-runners              (wave  2)  Helm gha-runner-scale-set 0.15.1:
+#                                                      scale set "k3s-runner" for this repo
+# Manual sync: sync 2 → 3 → 4 → 5 (README "Sync policy").
+#
+# Workflows use it with:   runs-on: k3s-runner
+# Each job gets a fresh (ephemeral) runner pod, deleted when the job ends.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: github-runner
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  description: GitHub Actions Runner Controller + runner scale sets (tools)
+  sourceRepos:
+    - https://github.com/kishoredurai/cinfra-hub.git
+    - ghcr.io/actions/actions-runner-controller-charts # OCI Helm charts
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: arc-systems # controller
+    - server: https://kubernetes.default.svc
+      namespace: arc-runners # listener + runner pods
+  clusterResourceWhitelist: # Namespace, CRDs, ClusterRoles/Bindings
+    - group: "*"
+      kind: "*"
+---
+# 2. Namespaces from the argocd-onboarding chart, before the apps. Both are
+#    layer "tools", so ESO may use the Bitwarden store in arc-runners.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: github-runner-namespace
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  project: github-runner
+  source:
+    repoURL: https://github.com/kishoredurai/cinfra-hub.git
+    targetRevision: main
+    path: k8s/charts/argocd-onboarding
+    helm:
+      releaseName: github-runner-namespace
+      valuesObject:
+        namespaces:
+          - name: arc-systems
+            layer: tools
+          - name: arc-runners
+            layer: tools
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: arc-systems # must match the AppProject's allowed destination (Namespace itself is cluster-scoped)
+---
+# 3. GitHub App credentials (ESO → Secret arc-runners/github-runner-auth),
+#    before the runner scale set that uses them.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: github-runner-config
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: github-runner
+  source:
+    repoURL: https://github.com/kishoredurai/cinfra-hub.git
+    targetRevision: main
+    path: k8s/tools/github-runner
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: arc-runners
+  syncPolicy:
+    retry:
+      limit: 5
+      backoff: { duration: 15s, factor: 2, maxDuration: 3m }
+---
+# 4. ARC controller (CRDs + controller). Release name "arc" → service
+#    account "arc-gha-rs-controller" (referenced by the scale set below).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: arc-controller
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: github-runner
+  source:
+    repoURL: ghcr.io/actions/actions-runner-controller-charts
+    chart: gha-runner-scale-set-controller
+    targetRevision: 0.15.1
+    helm:
+      releaseName: arc
+      valuesObject:
+        flags:
+          logLevel: info # chart default is debug
+        resources:
+          requests: { cpu: 20m, memory: 64Mi }
+          limits: { memory: 256Mi }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: arc-systems
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true # the CRDs are too large for client-side apply
+    retry:
+      limit: 5
+      backoff: { duration: 15s, factor: 2, maxDuration: 3m }
+---
+# 5. Runner scale set for this repo. The release name is the scale set name,
+#    i.e. the `runs-on:` label. minRunners 0: no pods until a job is queued.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: arc-runners
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: github-runner
+  source:
+    repoURL: ghcr.io/actions/actions-runner-controller-charts
+    chart: gha-runner-scale-set
+    targetRevision: 0.15.1
+    helm:
+      releaseName: k3s-runner
+      valuesObject:
+        githubConfigUrl: https://github.com/kishoredurai/cinfra-hub
+        githubConfigSecret: github-runner-auth # from github-runner-config (ESO)
+        minRunners: 0
+        maxRunners: 2
+        # Argo CD renders Helm without cluster access, so the chart can't
+        # look up the controller's service account: name it explicitly.
+        controllerServiceAccount:
+          namespace: arc-systems
+          name: arc-gha-rs-controller
+        template:
+          spec:
+            containers:
+              - name: runner
+                image: ghcr.io/actions/actions-runner:latest
+                command: ["/home/runner/run.sh"]
+                resources:
+                  requests: { cpu: 250m, memory: 512Mi }
+                  limits: { cpu: "2", memory: 4Gi }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: arc-runners
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff: { duration: 15s, factor: 2, maxDuration: 3m }
