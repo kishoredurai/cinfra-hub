@@ -1,0 +1,15 @@
+# Dailo (github.com/kishoredurai/Dailo): Next.js app + Postgres 17. Needs core
+# (Traefik, cert-manager, the "letsencrypt" ClusterIssuer, External Secrets).
+# Deployed by Argo CD: Application "dailo", defined in
+# argocd/clusters/k3s/apps/dailo.yaml (manual sync).
+#
+# Secrets come from Bitwarden via external-secret.yaml (ESO); the one-time
+# setup is in README.md. Update the app by changing the image tag in dailo.yaml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - external-secret.yaml # Secret dailo-secrets from Bitwarden (ESO)
+  - postgres.yaml        # Postgres 17 StatefulSet (5Gi local-path volume)
+  - dailo.yaml           # the app: migrations (init container), Service, Ingress
+  - cronjobs.yaml        # reminders every 15 min, backups at 02:00 UTC

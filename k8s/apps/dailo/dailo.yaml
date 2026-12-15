@@ -1,0 +1,175 @@
+# Dailo on k3s, reachable only at https://dailo.kshlab.xyz. Follows Dailo's
+# README "Kubernetes": migrations before each release (init container), probes
+# on /api/health(/ready), hardened security context, preStop pause.
+#
+# Update: set the image to a newer sha-<commit> tag from
+# ghcr.io/kishoredurai/dailo (published by Dailo's CI), push, sync "dailo".
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dailo-config
+  namespace: dailo
+data:
+  APP_URL: https://dailo.kshlab.xyz # sign-in cookies, OAuth callbacks, links
+  HOSTNAME: 0.0.0.0 # listen on all addresses (Kubernetes sets HOSTNAME to the pod name)
+  # "This server's bucket" backups (opt-in per person in Settings → Backups),
+  # each account under dailo/users/<id>/. The pod writes with the VM's service
+  # account via the metadata server: no keys. Object User on dailo/ only
+  # (tofu/live/gcp/main/backup.tf); the bucket deletes objects after 30 days.
+  BACKUP_GCS_BUCKET: gemini-poc-468205-gemini-backup
+  BACKUP_GCS_PREFIX: dailo
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dailo
+  namespace: dailo
+spec:
+  replicas: 1 # stateless (sessions live in Postgres): raise freely
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: dailo
+  template:
+    metadata:
+      labels:
+        app: dailo
+    spec:
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000 # the image's node user
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Applies pending migrations, then exits (nothing to do = instant).
+        # Overlapping runs wait for each other, so rollouts are safe.
+        - name: migrate
+          image: ghcr.io/kishoredurai/dailo:sha-5290e0d
+          command: ["node", "scripts/migrate.mjs"]
+          envFrom:
+            - configMapRef:
+                name: dailo-config
+            - secretRef:
+                name: dailo-secrets
+          securityContext: &hardened
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+      containers:
+        - name: dailo
+          image: ghcr.io/kishoredurai/dailo:sha-5290e0d
+          ports:
+            - name: http
+              containerPort: 3000
+          envFrom:
+            - configMapRef:
+                name: dailo-config
+            - secretRef:
+                name: dailo-secrets
+          securityContext: *hardened
+          volumeMounts: # writable paths with a read-only root filesystem
+            - name: next-cache
+              mountPath: /app/.next/cache
+            - name: tmp
+              mountPath: /tmp
+          readinessProbe: # 503 while the database is unreachable
+            httpGet:
+              path: /api/health/ready
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe: # doesn't check the database
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 4
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 24
+          lifecycle:
+            preStop: # let the Service stop routing here before shutdown
+              sleep:
+                seconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+      volumes:
+        - name: next-cache
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+---
+# Named "dailo" on port 3000, as Dailo's README expects (the CronJobs call it).
+apiVersion: v1
+kind: Service
+metadata:
+  name: dailo
+  namespace: dailo
+spec:
+  selector:
+    app: dailo
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+  namespace: dailo
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+# Traefik passes the original Host, accepts the 9 MB backup uploads and
+# streams responses without buffering: all that Dailo needs from a proxy.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: dailo
+  namespace: dailo
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    traefik.ingress.kubernetes.io/router.middlewares: dailo-redirect-https@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - dailo.kshlab.xyz
+      secretName: dailo-tls
+  rules:
+    - host: dailo.kshlab.xyz
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: dailo
+                port:
+                  name: http

@@ -1,0 +1,106 @@
+# Postgres 17 for Dailo, reachable in-cluster as dailo-postgres:5432
+# (database/user "dailo", password from dailo-secrets).
+#
+# appArmorProfile Unconfined: on this node (Ubuntu 26.04, AppArmor 5) the
+# default containerd profile denies signals between a container's own
+# processes. Postgres needs them (postmaster ↔ workers, pg_ctl), so confined
+# it fails to start. It still runs as the image's non-root postgres user (70);
+# running as that user from the start also skips the entrypoint's gosu, which
+# hangs on the same denial.
+apiVersion: v1
+kind: Service
+metadata:
+  name: dailo-postgres
+  namespace: dailo
+spec:
+  selector:
+    app: dailo-postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: dailo-postgres
+  namespace: dailo
+spec:
+  serviceName: dailo-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dailo-postgres
+  # Deleting the StatefulSet (or scaling it down) keeps the data volume.
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
+  template:
+    metadata:
+      labels:
+        app: dailo-postgres
+    spec:
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70 # postgres in the Alpine image
+        runAsGroup: 70
+        fsGroup: 70
+        appArmorProfile:
+          type: Unconfined
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: dailo
+            - name: POSTGRES_DB
+              value: dailo
+            - name: POSTGRES_PASSWORD # only used when the volume is first initialised
+              valueFrom:
+                secretKeyRef:
+                  name: dailo-secrets
+                  key: POSTGRES_PASSWORD
+            - name: PGDATA # a subfolder: the volume's root holds lost+found
+              value: /var/lib/postgresql/data/pgdata
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: run
+              mountPath: /var/run/postgresql
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "dailo", "-d", "dailo"]
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "dailo", "-d", "dailo"]
+            periodSeconds: 30
+            failureThreshold: 4
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 1Gi
+      volumes:
+        - name: run
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path # k3s: a folder on the VM disk
+        resources:
+          requests:
+            storage: 5Gi

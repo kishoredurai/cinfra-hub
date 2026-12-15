@@ -1,0 +1,93 @@
+# Dailo's scheduled work (same schedule as its vercel.json): CronJobs call the
+# Service, so each run happens once however many replicas there are.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: dailo-reminders
+  namespace: dailo
+spec:
+  schedule: "*/15 * * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 300
+      template:
+        spec:
+          restartPolicy: Never
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 100 # curl_user in the image
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: call
+              image: curlimages/curl:8.24.0
+              command: ["sh", "-c", 'curl -fsS --max-time 120 -H "Authorization: Bearer $CRON_SECRET" http://dailo:3000/api/cron/reminders']
+              env:
+                - name: CRON_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: dailo-secrets
+                      key: CRON_SECRET
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 16Mi
+                limits:
+                  memory: 64Mi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: dailo-backup
+  namespace: dailo
+spec:
+  schedule: "0 2 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1200
+      template:
+        spec:
+          restartPolicy: Never
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 100 # curl_user in the image
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: call
+              image: curlimages/curl:8.24.0
+              command: ["sh", "-c", 'curl -fsS --max-time 900 -H "Authorization: Bearer $CRON_SECRET" http://dailo:3000/api/cron/backup']
+              env:
+                - name: CRON_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: dailo-secrets
+                      key: CRON_SECRET
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 16Mi
+                limits:
+                  memory: 64Mi

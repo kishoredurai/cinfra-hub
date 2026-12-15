@@ -1,0 +1,71 @@
+# Dailo (apps). Part of Application "apps" (built from apps/kustomization.yaml) by the
+# "apps" ApplicationSet (argocd/clusters/base/apps.yaml):
+#   1. AppProject  dailo            (wave -2)  only namespace "dailo"; cluster-scoped: Namespace only
+#   2. Application dailo-namespace  (wave -1)  chart k8s/charts/argocd-onboarding
+#   3. Application dailo            (wave  0)  k8s/apps/dailo: Postgres, app, CronJobs
+#                                              (image ghcr.io/kishoredurai/dailo)
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: dailo
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  description: Dailo (apps), github.com/kishoredurai/Dailo.
+  sourceRepos:
+    - https://github.com/kishoredurai/cinfra-hub.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: dailo
+  clusterResourceWhitelist: # its own Namespace only (created by dailo-namespace)
+    - group: ""
+      kind: Namespace
+---
+# 2. Namespace "dailo" from the argocd-onboarding chart (k8s/charts/
+#    argocd-onboarding), before the app. manual sync, and protect: true
+#    (Argo CD never deletes it).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: dailo-namespace
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  project: dailo
+  source:
+    repoURL: https://github.com/kishoredurai/cinfra-hub.git
+    targetRevision: main
+    path: k8s/charts/argocd-onboarding
+    helm:
+      releaseName: dailo-namespace
+      valuesObject:
+        namespaces:
+          - name: dailo
+            layer: apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: dailo # must match the AppProject's allowed destination (Namespace itself is cluster-scoped)
+---
+# 3. dailo from k8s/apps/dailo.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: dailo
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: dailo
+  source:
+    repoURL: https://github.com/kishoredurai/cinfra-hub.git
+    targetRevision: main
+    path: k8s/apps/dailo
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: dailo
+  syncPolicy:
+    retry:
+      limit: 5
+      backoff: { duration: 15s, factor: 2, maxDuration: 3m }

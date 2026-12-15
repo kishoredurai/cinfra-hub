@@ -23,3 +23,20 @@ module "backup_bucket" {
 
   depends_on = [google_project_service.this]
 }
+
+# Dailo ("This server's bucket" backups, k8s/apps/dailo) rewrites its weekly
+# Markdown file every day, and overwriting needs delete. Object User, but only
+# under dailo/ (IAM condition): everything else in the bucket stays add/read.
+resource "google_storage_bucket_iam_member" "dailo_backups" {
+  count = var.create_backup_bucket ? 1 : 0
+
+  bucket = module.backup_bucket[0].name
+  role   = "roles/storage.objectUser"
+  member = "serviceAccount:${module.instance.service_account_email}"
+
+  condition {
+    title       = "dailo-prefix-only"
+    description = "Dailo backups: objects under dailo/ only"
+    expression  = "resource.name.startsWith(\"projects/_/buckets/${module.backup_bucket[0].name}/objects/dailo/\")"
+  }
+}
