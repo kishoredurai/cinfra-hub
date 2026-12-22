@@ -10,6 +10,7 @@ Manifests Argo CD deploys, in three layers that match [`../argocd/`](../argocd/R
 | [`core/argocd/`](core/argocd/README.md) | core | Argo CD: base + overlays (`k3s-argocd`, `eks-argocd`) | bootstrap, then Argo CD itself |
 | [`core/cluster-issuer/`](core/cluster-issuer/) | core | Let's Encrypt ClusterIssuer | Argo CD |
 | [`tools/beszel/`](tools/beszel/README.md) | tools | Beszel monitoring hub at monitor.kshlab.xyz | Argo CD (ApplicationSet `tools`) |
+| [`tools/authentik/`](tools/authentik/README.md) | tools | authentik SSO at auth.kshlab.xyz (Helm chart + Postgres) | Argo CD (ApplicationSet `tools`) |
 | [`apps/opentodo/`](apps/opentodo/README.md) | apps | OpenTodo at todo.kshlab.xyz | Argo CD (ApplicationSet `apps`) |
 
 - **core** (trusted): what the cluster needs to work. cert-manager and the

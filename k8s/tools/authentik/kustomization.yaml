@@ -1,0 +1,13 @@
+# Extras for authentik (the server + worker are a Helm chart, see
+# argocd/clusters/k3s/tools/authentik.yaml). Deployed by Application
+# "authentik-config" (wave 0, before the chart). Needs core (Traefik,
+# cert-manager, the "letsencrypt" ClusterIssuer, External Secrets).
+#
+# The one-time setup (Bitwarden secrets, DNS) is in README.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - external-secret.yaml # Secret authentik-secrets from Bitwarden (ESO)
+  - postgres.yaml        # Postgres 17 StatefulSet (5Gi local-path volume)
+  - middleware.yaml      # Traefik HTTP→HTTPS redirect for auth.kshlab.xyz

@@ -1,0 +1,141 @@
+# authentik identity provider / SSO (tools). Part of Application "tools" (built
+# from tools/kustomization.yaml):
+#   1. AppProject  authentik            (wave -2)
+#   2. Application authentik-namespace  (wave -1)  argocd-onboarding chart
+#   3. Application authentik-config     (wave  0)  k8s/tools/authentik:
+#                                                  config Secret (Bitwarden/ESO), Postgres 17,
+#                                                  HTTPS redirect
+#   4. Application authentik            (wave  1)  Helm authentik 2026.11.1: server + worker
+#                                                  at auth.kshlab.xyz (no Redis since 2025.10)
+# Manual sync: sync 2 → 3 → 4 (README "Sync policy").
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: authentik
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  description: authentik identity provider / SSO (tools)
+  sourceRepos:
+    - https://github.com/kishoredurai/cinfra-hub.git
+    - https://charts.goauthentik.io
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: authentik
+  clusterResourceWhitelist: # its Namespace, plus the ClusterRole(Binding) for managed outposts
+    - group: ""
+      kind: Namespace
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRole
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRoleBinding
+---
+# 2. Namespace "authentik" from the argocd-onboarding chart, before the
+#    app. Manual sync, and protect: true (Argo CD never deletes it).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: authentik-namespace
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  project: authentik
+  source:
+    repoURL: https://github.com/kishoredurai/cinfra-hub.git
+    targetRevision: main
+    path: k8s/charts/argocd-onboarding
+    helm:
+      releaseName: authentik-namespace
+      valuesObject:
+        namespaces:
+          - name: authentik
+            layer: tools
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: authentik # must match the AppProject's allowed destination (Namespace itself is cluster-scoped)
+---
+# 3. Config Secret (ESO), Postgres and Traefik redirect, before the chart.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: authentik-config
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: authentik
+  source:
+    repoURL: https://github.com/kishoredurai/cinfra-hub.git
+    targetRevision: main
+    path: k8s/tools/authentik
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: authentik
+  syncPolicy:
+    retry:
+      limit: 5
+      backoff: { duration: 15s, factor: 2, maxDuration: 3m }
+---
+# 4. authentik chart. All configuration (secret key, Postgres connection,
+#    first admin) comes from Secret "authentik-secrets" (authentik-config);
+#    with existingSecret set, the chart ignores authentik.* values.
+#    The chart's bundled Bitnami Postgres stays off (default); ours is in
+#    k8s/tools/authentik/postgres.yaml.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: authentik
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: authentik
+  source:
+    repoURL: https://charts.goauthentik.io
+    chart: authentik
+    targetRevision: 2026.11.1
+    helm:
+      releaseName: authentik
+      valuesObject:
+        authentik:
+          existingSecret:
+            secretName: authentik-secrets # from authentik-config (Bitwarden)
+        global:
+          # Ubuntu 26.04 (AppArmor 5): containerd's default profile denies
+          # signals between a container's own processes; server (gunicorn
+          # workers) and worker (task processes) both rely on them. Same fix
+          # as Postgres / vmagent.
+          securityContext:
+            appArmorProfile:
+              type: Unconfined
+        server:
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+          ingress:
+            enabled: true
+            ingressClassName: traefik
+            annotations:
+              cert-manager.io/cluster-issuer: letsencrypt
+              traefik.ingress.kubernetes.io/router.middlewares: authentik-redirect-https@kubernetescrd
+            hosts:
+              - auth.kshlab.xyz
+            tls:
+              - secretName: authentik-tls
+                hosts:
+                  - auth.kshlab.xyz
+        worker:
+          resources:
+            requests:
+              cpu: 50m
+              memory: 384Mi
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: authentik
+  syncPolicy:
+    retry:
+      limit: 5
+      backoff: { duration: 15s, factor: 2, maxDuration: 3m }

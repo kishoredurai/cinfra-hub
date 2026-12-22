@@ -1,0 +1,107 @@
+# CI for cinfra-hub, on the self-hosted k3s runners (ARC, scale set
+# "k3s-runner": argocd/clusters/k3s/tools/github-runner.yaml). Each job gets a
+# fresh, unprivileged runner pod (no Docker), so every check here runs plain
+# binaries. It never touches a cluster or a cloud: no credentials needed.
+#
+#   secrets    gitleaks over the full history (this repo is public)
+#   manifests  every kustomization builds; the argocd-onboarding chart lints/renders
+#   tofu       fmt check; init (no backend) + validate for each cloud root
+#   shell      shellcheck on every *.sh
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Self-hosted runner + public repo: never run code from forks on the VM. Every
+# job's `if:` skips pull requests that don't come from a branch of this repo.
+jobs:
+  secrets:
+    name: Secret scan
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: k3s-runner
+    timeout-minutes: 10
+    steps:
+      - name: Install git
+        run: command -v git || { sudo apt-get update -qq && sudo apt-get install -y -qq git; }
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # scan every commit, not just the last one
+      - uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # personal account: no GITLEAKS_LICENSE needed
+
+  manifests:
+    name: Kustomize + Helm
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: k3s-runner
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-kubectl@v5
+        with:
+          version: v1.37.4
+      - uses: azure/setup-helm@v5
+        with:
+          version: v4.3.3
+      - name: Build every kustomization
+        run: |
+          status=0
+          for dir in $(find argocd k8s -name kustomization.yaml -exec dirname {} \; | sort); do
+            if kubectl kustomize "$dir" > /dev/null; then
+              echo "ok   $dir"
+            else
+              echo "::error file=$dir/kustomization.yaml::kustomize build failed"
+              status=1
+            fi
+          done
+          exit $status
+      - name: Lint and render the argocd-onboarding chart
+        run: |
+          chart=k8s/charts/argocd-onboarding
+          helm lint "$chart" --set 'namespaces[0].name=ci-test' --set 'namespaces[0].layer=apps'
+          helm template ci "$chart" --set 'namespaces[0].name=ci-test' --set 'namespaces[0].layer=apps' > /dev/null
+
+  tofu:
+    name: OpenTofu
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: k3s-runner
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        cloud: [aws, gcp, oci]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: opentofu/setup-opentofu@v2
+        with:
+          tofu_version: 1.13.10
+          tofu_wrapper: false
+      - name: Format
+        run: tofu fmt -check -recursive -diff tofu/
+      - name: Init (no backend) and validate
+        working-directory: tofu/live/${{ matrix.cloud }}/main
+        run: |
+          tofu init -backend=false -input=false -no-color
+          tofu validate -no-color
+
+  shell:
+    name: ShellCheck
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: k3s-runner
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install shellcheck
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+      - name: shellcheck
+        run: find . -name '*.sh' -not -path './.git/*' -print0 | xargs -0 shellcheck --severity=warning
