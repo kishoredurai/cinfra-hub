@@ -41,10 +41,8 @@ put dailo-vapid-public-key   "$(echo "$KEYS" | node -pe 'JSON.parse(require("fs"
 put dailo-vapid-private-key  "$(echo "$KEYS" | node -pe 'JSON.parse(require("fs").readFileSync(0)).privateKey')"
 unset KEYS
 
-# The admin: email, and a hash of the password. In a Dailo checkout (after
-# npm ci), run `node scripts/admin-password.mjs --print`, then paste its hash:
+# The admin signs in with this address's Google account (no password).
 put dailo-admin-email        "you@example.com"
-read -rs HASH && put dailo-admin-password-hash "$HASH"; unset HASH
 unset BWS_ACCESS_TOKEN
 ```
 
