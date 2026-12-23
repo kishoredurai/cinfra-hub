@@ -158,6 +158,14 @@ spec:
           name: arc-gha-rs-controller
         template:
           spec:
+            # Ubuntu 26.04 (AppArmor 5): containerd's default profile denies
+            # signals and ptrace between a container's own processes. The
+            # runner's .NET worker inspects its child processes and docker /
+            # buildx signal their own threads; denied, jobs end as "failed" with
+            # no log, right after a step succeeds. Same fix as Postgres / vmagent.
+            securityContext:
+              appArmorProfile:
+                type: Unconfined
             containers:
               - name: runner
                 image: ghcr.io/actions/actions-runner:latest
@@ -209,6 +217,9 @@ spec:
           name: arc-gha-rs-controller
         template:
           spec:
+            securityContext: # AppArmor: see arc-runners above
+              appArmorProfile:
+                type: Unconfined
             containers:
               - name: runner
                 image: ghcr.io/actions/actions-runner:latest
